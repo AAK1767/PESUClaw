@@ -16,14 +16,16 @@ A browser extension for **Chrome** and **Firefox** that adds bulk downloading of
 ### Downloading
 - **PDF merge with bookmarks** — all PDFs combined into one file via pdf-lib, with one bookmark per source file so long merged documents are easy to navigate
 - **ZIP bundling that keeps real extensions** — non-PDF files (PPTX, DOCX, XLSX, ODT, EPUB, legacy DOC/PPT/XLS, archives, etc.) go into one ZIP and keep their original extensions; file types are identified from the file contents, not just the filename
+- **Originals ZIP** — save every selected source, including PDFs, in one ZIP with the same numbered filenames as individual downloads
 - **Download several types together** — with more than one type selected you get a single ZIP with a folder per type, PDFs already merged inside
-- **Download all units** — one button visits every unit tab and bundles the selected types per unit into a single `PESU_AllUnits_….zip` (folder per unit and type). You can cancel mid-run, and the tab you started on is restored afterwards
+- **Download all units** — one button visits every unit tab and bundles the selected types per unit into one course ZIP with a folder per unit and type. You can cancel mid-run, and the tab you started on is restored afterwards
 - **Individual downloads** — each row has its own download button, using the same numbered, descriptive filenames as bundled files instead of opaque server filenames
-- **Smart naming** — ZIP entries are named `(number)_title.ext` with duplicate disambiguation
+- **Course-based filenames** — names include the abbreviated subject, unit number, resource type, and abbreviated unit name. Individual files keep their position in the resource list across file formats and checkbox selections
+- **Retry failed work** — see which class scans or files failed and retry those requests. Recovered downloads come in a separate ZIP with their original file numbers
 
 ### Office helper
-- **Office merge helper** — any bundle containing DOC, DOCX, PPT, or PPTX files includes `merge_office_files.py`, which converts them to PDF with LibreOffice (or desktop Microsoft Office on Windows) and merges them in numbered order with `pypdf`, adding a bookmark per file
-- **One script for everything** — in multi-type and all-units ZIPs a single script handles every folder and writes each `…_Office_Merged.pdf` next to its files
+- **Mixed-format PDF helper** — the download bundle includes `merge_office_files.py` when it contains DOC, DOCX, PPT, or PPTX files. It converts those files with LibreOffice or desktop Microsoft Office on Windows and combines them with the unit's original PDFs in course order, with one bookmark per source
+- **One script for all units** — the helper creates one `…_combined.pdf` per mixed-format unit and one `…_office_merged.pdf` per Office-only unit
 - **Setup helpers** — bundles also include `requirements.txt`, `run_merge_windows.bat`, and `run_merge_linux.sh` to install the Python dependencies and run the helper
 
 ### Interface
@@ -86,24 +88,28 @@ Download the newest release zip and replace your unzipped folder's contents, the
 3. Click the **PESUClaw** tab at the end of the unit tabs
 4. Pick one or more resources: **Slides**, **Notes**, **Assignments**, **QB**, or **QA**
 5. Tick the files you want (all are ticked by default) and use the filter if the list is long
-6. Click the main **Download** button:
+6. Choose **Merge PDFs** or **Originals ZIP**, then click **Download** for the current unit or **All units** for the course.
 
 | You selected | You get |
 |--------------|---------|
-| One type | `Unit_Type_Merged.pdf`, plus `Unit_Type_files.zip` if there are non-PDF files |
-| Several types | One ZIP with a folder per type, each holding its merged PDF and a `files/` folder |
-| **All units** | One `PESU_AllUnits_<types>.zip` with a folder per unit and type |
+| Merge PDFs, one type | `DSA_unit_1_slides_IAG.pdf`, plus `DSA_unit_1_slides_IAG_files.zip` if there are non-PDF files |
+| Merge PDFs, several types | `DSA_unit_1_slides-notes_IAG.zip`, with a folder per type |
+| Originals ZIP | `DSA_unit_1_slides_IAG_originals.zip`, containing each selected source file |
+| **All units** | `DSA_all_units_slides-notes.zip` or `DSA_all_units_slides-notes_originals.zip`, according to the selected format |
 
 7. Use **Cancel** to stop a long run — nothing is downloaded if you cancel.
 8. To grab just one file, use the download icon at the end of its row.
+9. Use **Retry failed scans** to check missing classes again. **Retry failed downloads** saves recovered originals in an `…_recovered.zip`. The first download stays available separately.
+
+In these examples, *Data Structures and its Applications* becomes `DSA` and *Introduction to Arrays and Graphs* becomes `IAG`. A DOCX in position six keeps the prefix `6_` even when the first five files are PDF or when some files are unchecked. An individual download or ZIP entry would be named `6_DSA_unit_1_slides_IAG_Worksheet.docx`.
 
 ### About "All units"
 
-PESUClaw reads each unit by clicking the page's own unit tabs, so you will see them change while it runs. It switches back to the tab you started on, and units with no listed content are skipped and named in the result message.
+PESUClaw reads each unit by clicking the page's own unit tabs, so you will see them change while it runs. It switches back to the tab you started on. If a unit or class scan fails, **Retry failed unit scans** revisits the affected units and keeps the successful scan results. Run **All units** again to include newly found files in the course export.
 
 ### Merging Office files
 
-If your ZIP contains DOC/DOCX/PPT/PPTX files, extract it and run `run_merge_windows.bat` (Windows) or `./run_merge_linux.sh` (Linux/macOS). The launcher installs the packages from `requirements.txt` and produces `…_Office_Merged.pdf` files with bookmarks.
+If your download includes the merge helper, extract the ZIP and run `run_merge_windows.bat` (Windows) or `./run_merge_linux.sh` (Linux/macOS). The launcher installs the packages from `requirements.txt`. The helper groups the original PDFs and converted Office files by unit. It follows the resource type order shown in the panel and the file order within each type, then writes `…_combined.pdf` or `…_office_merged.pdf` with bookmarks. ZIPs made with **Merge PDFs** also include the original PDFs needed by the helper.
 
 > **Note:** Please disable any download managers (IDM, FDM, JDownloader, etc.) or their browser extensions before using PESUClaw. They intercept file downloads and interfere with PDF merging and ZIP bundling.
 
@@ -117,7 +123,7 @@ The extension injects a content script into PESU Academy pages. It reads the act
 | 2 | Collects the unit's class rows and the subject ID from the page DOM |
 | 3 | For each class and selected resource type, requests the class page and extracts download links |
 | 4 | Fetches each selected file and identifies its real type from its contents |
-| 5 | Merges PDFs (adding bookmarks) and zips everything else, all client-side |
+| 5 | Builds the selected format in the browser and includes the local merge helper for supported Office files |
 
 For **All units**, PESUClaw repeats steps 1–5 for every unit tab in turn and finally switches back to the tab you started on.
 
@@ -126,11 +132,11 @@ All file processing happens in your browser.
 ## Known drawbacks
 
 - Only PDF files can be merged directly in the browser. Everything else (PPTX, DOC, DOCX, XLSX, etc.) goes into a ZIP instead of being converted.
-- Office bundles include a Python helper and launchers to convert and merge DOC/DOCX/PPT/PPTX. LibreOffice is preferred; Windows users can use desktop Microsoft Office instead. Other formats such as XLSX are zipped but not merged.
+- Office bundles include a Python helper and launchers to merge PDFs with DOC/DOCX/PPT/PPTX. LibreOffice is preferred. Windows users can use desktop Microsoft Office. Other formats such as XLSX stay in the ZIP as source files.
 - Converting Office formats to PDF inside a browser extension is not reliably possible without external conversion services, so PESUClaw does not attempt in-extension conversion.
 - Bookmarks that already exist inside the original PDFs are not carried over; the merged PDF gets one bookmark per source file instead.
 - Everything is held in memory until the ZIP is built, so downloading a very large course in one go can use a lot of RAM.
-- Single-type downloads produce two files (a PDF and a ZIP), so your browser may ask whether to allow multiple downloads from `pesuacademy.com`.
+- A single-type **Merge PDFs** download can produce a PDF and a ZIP, so your browser may ask whether to allow multiple downloads from `pesuacademy.com`.
 
 ## Troubleshooting
 

@@ -5,6 +5,19 @@ All notable changes to PESUClaw will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-03
+
+### Added
+
+- Added **Originals ZIP** to save selected files in their original formats for the current unit or the entire course.
+- Added retries for failed class scans and downloads. Recovered downloads keep their file numbers in a separate ZIP.
+- Extended the bundled Office helper to combine original PDFs and converted DOC, DOCX, PPT, and PPTX files into one bookmarked PDF per unit in course order.
+
+### Changed
+
+- Download names now include the abbreviated subject, unit number, resource type, and abbreviated unit name. Individual files use one numbering sequence across formats and keep their positions when files are unchecked.
+- Added preferred course abbreviations for OS, CN, DLCD, DSA, MFAD, and CIE L1.
+
 ## [1.3.0] - 2026-11-02
 
 ### Added

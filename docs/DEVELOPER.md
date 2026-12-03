@@ -149,7 +149,7 @@ mergedPdf.addPage(page)                 // append
 mergedPdf.save()                        // serialize → Blob → download
 ```
 
-Output: `{UnitName}_Merged.pdf`
+The merged PDF uses `{subject}_unit_{number}_{type}_{unit}.pdf`, where the subject and unit name are abbreviated.
 
 ### PPTX zipping (JSZip)
 
@@ -159,9 +159,9 @@ pptxFiles.forEach(f => zip.file(f.name, f.data));
 zip.generateAsync({ type: 'blob' });    // → download
 ```
 
-Output: `{UnitName}_PPTX_files.zip`
+A single-type ZIP uses `{subject}_unit_{number}_{type}_{unit}_files.zip`. **Originals ZIP** uses `_originals.zip` and keeps every selected source. Each file has its resource-list position before the same name stem and its title after it. The position distinguishes duplicate titles and stays consistent across formats and selections. A recovery ZIP uses `_recovered.zip` and includes the sources fetched by **Retry failed downloads**.
 
-Filename deduplication appends `(1)`, `(2)`, etc. for collisions.
+When a unit has supported Office files, the bundle includes its original PDFs and records the ordered PDF and Office paths for `merge_office_files.py`. The helper converts the Office files and writes one bookmarked PDF per unit.
 
 ---
 
@@ -169,13 +169,14 @@ Filename deduplication appends `(1)`, `(2)`, etc. for collisions.
 
 ```javascript
 const cache = {};                       // in-memory, per page session
-cache[activeUnitText] = downloadItems;
+cache[unitId] = itemsByResourceType;
 ```
 
-- **Key**: Unit tab text (e.g., "NLP Basics, Pre-Trained Models")
-- **Value**: Array of `{title, id, className, isSlideUrl?}` objects
+- **Key**: Unit ID from the PESU tab
+- **Value**: Resource type IDs mapped to ordered class scan results, including any request failures
 - **Cache hit**: Skips all API calls, renders instantly with "cached" indicator
 - **Force refresh**: Refetch button passes `force=true`, bypasses cache
+- **Retry failed scans**: Rescans failed classes and preserves successful class results and file selections
 - **Lifetime**: Lives in the content script closure — cleared on page reload
 
 ---

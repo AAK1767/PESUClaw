@@ -9,7 +9,7 @@
   window._pesuClawInitialized = true;
 
   // ─── Shared state (persists across SPA navigations) ───
-  // cache structure: cache[unitText] = { '2': [items], '3': [items], ... }
+  // Each unit and resource type holds an ordered map of class scan results.
   var cache = {};
 
   // ─── Bootstrap: watch for #courselistunit to appear/reappear ───
@@ -53,7 +53,7 @@
       if (!$("#courselistunit").length) return;
       console.log("[PESUClaw] Injecting UI");
 
-      var PESUCLAW_VERSION = "1.3.0";
+      var PESUCLAW_VERSION = "1.4.0";
       var latestReleaseUrl =
         "https://api.github.com/repos/AAK1767/PESUClaw/releases/latest";
       var repoUrl = "https://github.com/AAK1767/PESUClaw";
@@ -74,6 +74,9 @@
       var _bulkRunning = false;
       var _bulkCancel = false;
       var unitLabels = {}; // unitKey -> display label (title or text of the tab)
+      let downloadFormat = "merged";
+      let scanRecovery = null;
+      let downloadRecovery = null;
 
       // Resource types (excluding AV Summary and Live Videos)
       var RESOURCE_TYPES = [
@@ -145,6 +148,7 @@
 
       const contentArea = $('<div id="pesu-dl-content"></div>');
       const actionsArea = $('<div class="pesu-dl-actions"></div>').hide();
+      const recoveryArea = $('<div class="pesu-recovery"></div>').hide();
 
       // Footer: version, links, update state
       const footerStatus = $('<span id="pesu-foot-status"></span>');
@@ -236,6 +240,7 @@
         .append(typeWrap)
         .append(statusWrap)
         .append(contentArea)
+        .append(recoveryArea)
         .append(actionsArea)
         .append(footer);
       $("body").append(container);
@@ -269,6 +274,7 @@
       }
       function setBusy(on) {
         container.toggleClass("pesu-busy", !!on);
+        actionsArea.find("select").prop("disabled", !!on);
       }
       function setStatus(text, kind) {
         statusDiv
@@ -483,7 +489,8 @@
 
       // ─── Render from cache or trigger fetch ───
       function renderOrFetch() {
-        var unitKey = getActiveUnitText();
+        if (_bulkRunning) return;
+        var unitKey = getActiveUnitKey();
         var cachedUnit = cache[unitKey];
         var missing =
           !cachedUnit ||
@@ -503,7 +510,8 @@
           closePanel();
         } else {
           openPanel();
-          var currentTab = getActiveUnitText();
+          if (_bulkRunning) return;
+          var currentTab = getActiveUnitKey();
           if (currentTab !== _lastRenderedTab) {
             _lastRenderedTab = currentTab;
             fetchAndRender();
@@ -547,18 +555,112 @@
         return item.selected !== false;
       }
 
-      function safeFileName(text, fallback) {
-        return (
-          String(text || "").replace(/[^a-zA-Z0-9 _-]/g, "").trim() ||
-          fallback ||
-          "files"
-        );
+      function getSelectedItems(items) {
+        return items.map(function (item, index) {
+          return { item: item, number: index + 1 };
+        }).filter(function (entry) {
+          return isItemSelected(entry.item);
+        });
+      }
+
+      const NAME_STOP_WORDS = /^(?:a|an|and|as|at|by|for|from|in|into|of|on|or|the|to|with)$/i;
+      const COURSE_CODE_RE = /\b[A-Z]{2}\d{2}[A-Z]{2,4}\d{3}[A-Z]?\b/i;
+      const COURSE_LABEL_RE = /^\s*(?:subject|course)(?: name)?\s*:\s*/i;
+      const COURSE_PAGE_SUFFIX_RE = /\s*[-–—|]\s*PES(?:U Academy| University)\s*$/i;
+      const UNIT_NUMBER_RE = /^\s*unit\s*[-:]?\s*(\d+)\b[\s:–—.-]*/i;
+
+      // Course code, normalized course title, and preferred filename abbreviation.
+      const COURSE_ABBREVIATIONS = [
+        ["UE25CS242A", "operating system", "OS"],
+        ["UE25CS243A", "computer networks", "CN"],
+        ["UE25CS251A", "digital logic and computer design", "DLCD"],
+        ["UE25CS252A", "data structures and its applications", "DSA"],
+        ["UE25MA242A", "mathematical foundation for ai and data science", "MFAD"],
+        ["UZ25UZ221A", "cie essentials of innovation and entrepreneurship i", "CIE L1"],
+      ];
+
+      function getPreferredCourseAbbreviation(label) {
+        const code = label.match(COURSE_CODE_RE)?.[0].toUpperCase();
+        const title = label.replace(COURSE_LABEL_RE, "")
+          .replace(COURSE_PAGE_SUFFIX_RE, "")
+          .replace(COURSE_CODE_RE, "")
+          .toLowerCase()
+          .replace(/&/g, " and ")
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+        const course = COURSE_ABBREVIATIONS.find(([courseCode]) => courseCode === code) ||
+          COURSE_ABBREVIATIONS.find(([, courseTitle]) => courseTitle === title);
+        return course?.[2];
+      }
+
+      function abbreviateName(name, fallback) {
+        const words = (name.match(/[a-z0-9]+/gi) || []).filter(function (word) {
+          return !NAME_STOP_WORDS.test(word);
+        });
+        if (!words.length) return fallback;
+        if (words.length === 1) {
+          const word = words[0];
+          return /^(?:[A-Z0-9]{1,5}|\d+)$/.test(word)
+            ? word
+            : word.slice(0, 3).toUpperCase();
+        }
+        return words.map(function (word) {
+          return /^\d+$/.test(word) ? word : word.charAt(0);
+        }).join("").toUpperCase();
+      }
+
+      function getCourseAbbreviation() {
+        const $name = $(
+          "[data-course-name], [data-subject-name], #courseName, #subjectName, .course-title, .subject-title",
+        ).filter(":visible").first();
+        let name = $name.attr("data-course-name") || $name.attr("data-subject-name") || $name.text();
+        if (!name.trim()) {
+          const labels = $("h1, h2, h3, h4, h5, h6, .panel-title, .page-title, .breadcrumb li")
+            .filter(":visible").map(function () {
+              return $(this).text();
+            }).get();
+          labels.push(document.title || "");
+          name = labels.find(function (label) {
+            return COURSE_LABEL_RE.test(label) || COURSE_CODE_RE.test(label) ||
+              getPreferredCourseAbbreviation(label);
+          }) || "";
+          if (!name) {
+            const lines = (document.body.innerText || "").split(/\r?\n/);
+            const courseLines = lines.filter(function (line) {
+              return COURSE_CODE_RE.test(line) && line.length <= 160;
+            });
+            if (courseLines.length === 1) name = courseLines[0];
+          }
+        }
+        const code = name.match(COURSE_CODE_RE);
+        const title = name.replace(COURSE_LABEL_RE, "")
+          .replace(COURSE_PAGE_SUFFIX_RE, "")
+          .replace(COURSE_CODE_RE, "");
+        return getPreferredCourseAbbreviation(name) ||
+          abbreviateName(title, code ? code[0].toUpperCase() : "PESU");
+      }
+
+      function getUnitDownloadInfo($anchor) {
+        const label = getUnitLabel($anchor);
+        const number = label.match(UNIT_NUMBER_RE) || $anchor.text().match(UNIT_NUMBER_RE);
+        const position = getUnitAnchors().index($anchor[0]) + 1;
+        const topic = label.replace(UNIT_NUMBER_RE, "");
+        return {
+          number: number ? Number(number[1]) : position || 1,
+          abbreviation: abbreviateName(topic, "TOPIC"),
+        };
+      }
+
+      function getDownloadBaseName(subject, unit, type) {
+        return [subject, "unit", unit.number, type.toLowerCase(), unit.abbreviation].join("_");
       }
 
       // Updates the status chip on a file row (row element id = item._uid)
       function setItemState(item, state, text) {
-        if (!item || !item._uid) return;
+        item.downloadState = { state: state, text: text };
+        if (!item._uid) return;
         $("#" + item._uid)
+          .filter(function () { return $(this).data("item") === item; })
           .attr("data-state", state)
           .find(".pesu-row-state")
           .text(text)
@@ -600,6 +702,10 @@
       function getActiveUnitId() {
         var $a = getActiveUnitAnchor();
         return $a.length ? parseUnitId($a) : null;
+      }
+
+      function getActiveUnitKey() {
+        return getActiveUnitId() || getActiveUnitText();
       }
 
       function countUnitRows(unitId) {
@@ -663,17 +769,106 @@
         return { subjectid: subjectid, classes: classes };
       }
 
+      function getScanResults(cachedUnit, typeId) {
+        return Array.from(cachedUnit[typeId]?.values() || []);
+      }
+
+      function getScannedItems(cachedUnit, typeId) {
+        return getScanResults(cachedUnit, typeId).flatMap(result => result.items);
+      }
+
+      function describeScanFailures(cachedUnit, types) {
+        return types.flatMap(type => getScanResults(cachedUnit, type.id)
+          .filter(result => result.error)
+          .map(result => type.label + " · " + result.className + " · " + result.error));
+      }
+
+      async function scanUnit(cachedUnit, collected, types, options) {
+        const resultsByType = new Map();
+        const jobs = [];
+        for (const type of types) {
+          const results = new Map();
+          resultsByType.set(type.id, results);
+          for (const cls of collected.classes) {
+            const previous = cachedUnit[type.id]?.get(cls.id);
+            if (options.retry && previous && !previous.error) {
+              results.set(cls.id, previous);
+              continue;
+            }
+            results.set(cls.id, previous);
+            jobs.push({ cls, type, previous, results });
+          }
+        }
+
+        for (const [index, job] of jobs.entries()) {
+          if (options.shouldCancel()) return false;
+          const { cls, type, previous, results } = job;
+          options.onProgress(index + 1, jobs.length, cls, type);
+          try {
+            const priorById = new Map((previous?.items || []).map(item => [getResourceKey(item), item]));
+            const items = await scanClassForType(collected.subjectid, cls, type.id, type.label);
+            for (const item of items) {
+              const prior = priorById.get(getResourceKey(item));
+              if (prior) item.selected = prior.selected;
+            }
+            results.set(cls.id, { items });
+          } catch (error) {
+            const reason = error.status ? "HTTP " + error.status : error.message || error.statusText || String(error);
+            results.set(cls.id, { items: previous?.items || [], className: cls.name, error: reason });
+            console.warn("[PESUClaw] Scan failed for " + cls.name + " (" + type.label + ")", error);
+          }
+          if (index + 1 < jobs.length && !options.shouldCancel()) await sleep(300);
+        }
+
+        if (options.shouldCancel()) return false;
+        for (const [typeId, results] of resultsByType) cachedUnit[typeId] = results;
+        return true;
+      }
+
       // ─── Render items for the selected types ───
+      function failureDetails(label, failures, onRetry) {
+        const button = makeBtn("pesu-btn-ghost", "refresh", label);
+        button.on("click", function () {
+          if (!_bulkRunning && !_fetching) onRetry(button);
+        });
+        const list = $("<ul></ul>");
+        for (const failure of failures) list.append($("<li></li>").text(failure));
+        const details = $("<details></details>")
+          .append($("<summary></summary>").text(failures.length + (failures.length === 1 ? " failure" : " failures")))
+          .append(list);
+        return $('<div class="pesu-failures"></div>').append(button).append(details);
+      }
+
+      function renderRecoveryActions() {
+        recoveryArea.empty();
+        if (scanRecovery) {
+          const recovery = scanRecovery;
+          recoveryArea.append(failureDetails("Retry failed unit scans", recovery.details, function (btn) {
+            runBulk("all", recovery.types, btn, { retryUnits: recovery.unitIds });
+          }));
+        }
+        if (downloadRecovery) {
+          recoveryArea.append(failureDetails("Retry failed downloads", downloadRecovery.failures.map(failure =>
+            failure.baseName + " · " + failure.entry.item.title + " · " + failure.reason,
+          ), retryFailedDownloads));
+        }
+        recoveryArea.toggle(!!scanRecovery || !!downloadRecovery);
+      }
+
       function renderItems(unitKey, cachedUnit, fromCache) {
         _lastRenderedTab = unitKey;
-        var unitLabel = unitLabels[unitKey] || unitKey;
+        var unitLabel = unitLabels[unitKey] || getActiveUnitText();
+        var unit = getUnitDownloadInfo(getActiveUnitAnchor());
+        var subject = getCourseAbbreviation();
         clearView();
         progressWrap.hide();
 
         var types = getSelectedTypeObjs();
+        const itemsByType = new Map(types.map(type => [type.id, getScannedItems(cachedUnit, type.id)]));
+        const scanFailures = describeScanFailures(cachedUnit, types);
         var totalCount = 0;
         types.forEach(function (rt) {
-          totalCount += (cachedUnit[rt.id] || []).length;
+          totalCount += itemsByType.get(rt.id).length;
         });
         var typeNames = types
           .map(function (rt) {
@@ -688,7 +883,7 @@
           var tid = $(this).attr("data-type-id");
           $(this)
             .find(".pesu-dl-count")
-            .text(cachedUnit.hasOwnProperty(tid) ? cachedUnit[tid].length : "");
+            .text(cachedUnit.hasOwnProperty(tid) ? getScannedItems(cachedUnit, tid).length : "");
         });
 
         console.log(
@@ -731,44 +926,44 @@
         }
         _refreshSummary = refreshSummary;
 
+        if (scanFailures.length) {
+          contentArea.append(failureDetails("Retry failed scans", scanFailures, function () {
+            fetchAndRender("retry");
+          }));
+        }
+
+        const formatSelect = $("<select></select>")
+          .append($('<option value="merged">Merge PDFs</option>'))
+          .append($('<option value="originals">Originals ZIP</option>'))
+          .val(downloadFormat)
+          .on("change", function () { downloadFormat = this.value; });
+        const actionRow = $('<div class="pesu-btn-row"></div>');
+        actionsArea.append($('<label class="pesu-format"></label>')
+          .append($("<span></span>").text("Download format"))
+          .append(formatSelect)).append(actionRow).show();
+
         // Action bar (primary = this unit, ghost = every unit)
         var allBtn = makeBtn("pesu-btn-ghost pesu-act-all", "layers", "All units").attr(
           "title",
           "Visit every unit and bundle the selected types into one ZIP",
         );
-        allBtn.on("click", function () {
-          runBulk("all", types, allBtn);
-        });
+        allBtn.on("click", function () { runBulk("all", types, allBtn); });
 
         if (!totalCount) {
-          setStatus("Nothing found for " + typeNames, "info");
+          setStatus(scanFailures.length ? "Scan incomplete" : "Nothing found for " + typeNames,
+            scanFailures.length ? "error" : "info");
           showEmpty(
-            "No " + typeNames + " in this unit",
-            "Try another unit or resource type, or rescan if you just opened the course.",
+            scanFailures.length ? "No files available from this scan" : "No " + typeNames + " in this unit",
+            scanFailures.length ? "Retry the failed scans to check for more files." :
+              "Try another unit or resource type, or rescan if you just opened the course.",
           );
-          actionsArea.append($('<div class="pesu-btn-row"></div>').append(allBtn)).show();
+          actionRow.append(allBtn);
           return;
         }
 
         primaryBtn = makeBtn("pesu-btn-primary pesu-act-primary", "download", "Download");
-        primaryBtn.on("click", function () {
-          if (types.length === 1) {
-            var chosen = (cachedUnit[types[0].id] || []).filter(isItemSelected);
-            mergeAndDownload(unitLabel, chosen, types[0].label, primaryBtn);
-          } else {
-            runBulk("current", types, primaryBtn);
-          }
-        });
-        actionsArea
-          .append($('<div class="pesu-btn-row"></div>').append(primaryBtn).append(allBtn))
-          .append(
-            $('<div class="pesu-hint"></div>').text(
-              types.length > 1
-                ? "One ZIP \u00b7 a folder per resource type, PDFs merged inside"
-                : "PDFs merge into one file \u00b7 everything else goes in a ZIP",
-            ),
-          )
-          .show();
+        primaryBtn.on("click", function () { runBulk("current", types, primaryBtn); });
+        actionRow.append(primaryBtn).append(allBtn);
 
         // Quick filter for long lists
         var filterInput = null;
@@ -793,7 +988,8 @@
 
         // One card per selected type
         types.forEach(function (rt) {
-          var items = cachedUnit[rt.id] || [];
+          var items = itemsByType.get(rt.id);
+          var baseName = getDownloadBaseName(subject, unit, rt.label);
           var secRows = [];
           var $sec = $('<section class="pesu-sec"></section>');
           var $count = $('<span class="pesu-sec-count"></span>');
@@ -862,12 +1058,17 @@
               .attr({ title: "Download only this file", "aria-label": "Download " + t.title });
 
             var $row = $('<li class="pesu-row" id="' + t._uid + '"></li>')
+              .data("item", t)
               .toggleClass("is-off", !isItemSelected(t))
               .append(
                 $('<label class="pesu-row-main"></label>').append($cb).append($text),
               )
               .append($('<span class="pesu-row-state"></span>'))
               .append($dl);
+            if (t.downloadState) {
+              $row.attr("data-state", t.downloadState.state).find(".pesu-row-state")
+                .text(t.downloadState.text).attr("title", t.downloadState.text);
+            }
 
             $cb.on("change", function () {
               t.selected = this.checked;
@@ -876,15 +1077,16 @@
             });
 
             $dl.on("click", function () {
+              if (_bulkRunning) return;
               $dl.prop("disabled", true);
               setItemState(t, "busy", "fetching\u2026");
-              downloadIndividualItem(t, idx)
+              downloadIndividualItem(t, idx + 1, baseName)
                 .then(function () {
                   setItemState(t, "done", "downloaded");
                 })
                 .catch(function (error) {
                   console.error("[PESUClaw] Individual download failed:", error);
-                  setItemState(t, "failed", "failed");
+                  setItemState(t, "failed", error.message || "Download failed");
                 })
                 .then(function () {
                   $dl.prop("disabled", false);
@@ -1064,49 +1266,52 @@
         return "";
       }
 
-      function getGeneratedDownloadName(index, title, extension) {
+      function getGeneratedDownloadName(number, baseName, title, extension) {
         var safeTitle =
           title.replace(/[/\\:*?"<>|]/g, "_").trim() || "file";
         var safeExtension = extension || getFilenameExtension(title) || ".bin";
         if (safeTitle.toLowerCase().endsWith(safeExtension)) {
           safeTitle = safeTitle.slice(0, -safeExtension.length).trim() || "file";
         }
-        return index + 1 + "_" + safeTitle + safeExtension;
+        return number + "_" + baseName + "_" + safeTitle + safeExtension;
       }
 
-      async function downloadIndividualItem(item, index) {
-        var url = item.isSlideUrl
+      async function fetchResource(item, number, baseName) {
+        const url = item.isSlideUrl
           ? item.id
           : "/Academy/s/referenceMeterials/downloadcoursedoc/" + item.id;
-        var response = await fetch(url, { credentials: "same-origin" });
+        const response = await fetch(url, { credentials: "same-origin" });
         if (!response.ok) throw new Error("HTTP " + response.status);
-        var arrayBuf = await response.arrayBuffer();
-        var header = new Uint8Array(arrayBuf.slice(0, 512));
-        var responseFilename = getResponseFilename(response);
-        var officeExtension = await getOfficeExtensionFromFile(
-          arrayBuf,
-          responseFilename,
-          item.title,
-          response.headers.get("Content-Type"),
-        );
-        var extension = officeExtension ||
-          getPreservedExtension(responseFilename, item.title) ||
-          getArchiveExtension(header, responseFilename, item.title);
-        if (!extension) {
-          extension =
-            header[0] === 0x25 &&
-            header[1] === 0x50 &&
-            header[2] === 0x44 &&
-            header[3] === 0x46
-              ? ".pdf"
-              : ".bin";
+        const data = await response.arrayBuffer();
+        const header = new Uint8Array(data, 0, Math.min(512, data.byteLength));
+        const contentType = response.headers.get("Content-Type") || "";
+        const responseFilename = getResponseFilename(response);
+        const isPdf = header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46;
+        let extension = ".pdf";
+        if (!isPdf) {
+          if (/^text\/html\b/i.test(contentType) &&
+              /\btype\s*=\s*["']?password\b/i.test(new TextDecoder().decode(data))) {
+            throw new Error("PESU Academy sign-in required");
+          }
+          const isOLE = header[0] === 0xd0 && header[1] === 0xcf && header[2] === 0x11 && header[3] === 0xe0;
+          extension = await getOfficeExtensionFromFile(data, responseFilename, item.title, contentType) ||
+            getPreservedExtension(responseFilename, item.title) ||
+            getArchiveExtension(header, responseFilename, item.title) ||
+            (isOLE ? ".doc" : ".bin");
         }
-        triggerDownload(
-          new Blob([arrayBuf], {
-            type: response.headers.get("Content-Type") || "application/octet-stream",
-          }),
-          getGeneratedDownloadName(index, item.title, extension),
-        );
+        return {
+          name: getGeneratedDownloadName(number, baseName, item.title, extension),
+          data,
+          extension,
+          contentType,
+        };
+      }
+
+      async function downloadIndividualItem(item, number, baseName) {
+        const file = await fetchResource(item, number, baseName);
+        triggerDownload(new Blob([file.data], {
+          type: file.contentType || "application/octet-stream",
+        }), file.name);
       }
 
       var KNOWN_TITLE_EXTENSIONS = [
@@ -1138,10 +1343,10 @@
           : "";
       }
 
-      // groups: [{ output: "path/inside/bundle.pdf", files: ["relative/path.docx", ...] }]
+      // Each group's file paths are in course order and relative to the extracted bundle.
       function createOfficeMergeScript(groups) {
         var template = String.raw`#!/usr/bin/env python3
-"""Convert the bundled Office files to PDF and merge them (with bookmarks).
+"""Merge the bundled PDFs and converted Office files in course order.
 
 Uses LibreOffice when available. On Windows, Microsoft Word/PowerPoint can be
 used instead (requires desktop Microsoft Office and pywin32).
@@ -1211,7 +1416,7 @@ def convert_with_microsoft_office(source, output_dir):
 
 def bookmark_title(file_name):
     stem = Path(file_name).stem
-    return re.sub(r'^\d+_', '', stem) or stem
+    return re.sub(r'^\d+_(?:[^_]+_unit_\d+_[^_]+_[^_]+_)?', '', stem) or stem
 
 
 def main():
@@ -1225,36 +1430,40 @@ def main():
     with tempfile.TemporaryDirectory(prefix='pesuclaw-') as temp_dir:
         temp_root = Path(temp_dir)
         for group_number, group in enumerate(GROUPS, start=1):
-            converted = []
-            for index, file_name in enumerate(group['files'], start=1):
-                source = bundle_dir / file_name
-                if not source.is_file():
-                    sys.exit(f'Missing bundled file: {file_name}')
-                file_temp_dir = temp_root / f'{group_number}_{index}'
-                file_temp_dir.mkdir()
-                print(f'Converting {file_name} ...')
-                if soffice:
-                    pdf_path = convert_with_libreoffice(source, file_temp_dir, soffice)
-                else:
-                    pdf_path = convert_with_microsoft_office(source, file_temp_dir)
-                if not pdf_path.is_file():
-                    sys.exit(f'Office converter did not create a PDF for: {file_name}')
-                converted.append((file_name, pdf_path))
-
             writer = PdfWriter()
+            output_path = bundle_dir / group['output']
+            temp_output = None
             try:
-                for file_name, pdf_path in converted:
+                for index, file_name in enumerate(group['files'], start=1):
+                    source = bundle_dir / file_name
+                    if not source.is_file():
+                        sys.exit(f'Missing bundled file: {file_name}')
+                    pdf_path = source
+                    if source.suffix.lower() != '.pdf':
+                        file_temp_dir = temp_root / f'{group_number}_{index}'
+                        file_temp_dir.mkdir()
+                        print(f'Converting {file_name} ...')
+                        if soffice:
+                            pdf_path = convert_with_libreoffice(source, file_temp_dir, soffice)
+                        else:
+                            pdf_path = convert_with_microsoft_office(source, file_temp_dir)
+                        if not pdf_path.is_file():
+                            sys.exit(f'Office converter did not create a PDF for: {file_name}')
                     writer.append(str(pdf_path), outline_item=bookmark_title(file_name))
-                output_path = bundle_dir / group['output']
                 output_path.parent.mkdir(parents=True, exist_ok=True)
-                with open(output_path, 'wb') as handle:
+                with tempfile.NamedTemporaryFile(dir=output_path.parent, delete=False) as handle:
+                    temp_output = Path(handle.name)
                     writer.write(handle)
+                temp_output.replace(output_path)
             finally:
                 writer.close()
-            print(f"Created {group['output']} from {len(converted)} file(s).")
-            total_files += len(converted)
+                if temp_output is not None:
+                    temp_output.unlink(missing_ok=True)
+            count = len(group['files'])
+            print(f"Created {group['output']} from {count} file(s).")
+            total_files += count
 
-    print(f'Done: {total_files} Office file(s) merged into {len(GROUPS)} PDF(s).')
+    print(f'Done: {total_files} file(s) merged into {len(GROUPS)} PDF(s).')
 
 
 if __name__ == '__main__':
@@ -1335,159 +1544,81 @@ if __name__ == '__main__':
         mergedPdf.catalog.set(P.PDFName.of("PageMode"), P.PDFName.of("UseOutlines"));
       }
 
-      // Fetches every item, merges the PDFs (with bookmarks) and collects the
-      // non-PDF files. Pure data in / data out so it serves both the single
-      // "Merge & Download" button and the bulk ZIP downloads.
-      // opts: { shouldCancel(): bool, onProgress(i, total, item) }
-      async function processItems(items, typeName, opts) {
-        opts = opts || {};
-        var PDFDocument = PDFLib.PDFDocument;
-        var mergedPdf = await PDFDocument.create();
-        var res = {
-          mergedPdf: mergedPdf,
-          pdfCount: 0,
-          failed: 0,
-          cancelled: false,
-          otherFiles: [],
-          officeFiles: [],
-          archiveCount: 0,
-          outline: [],
-        };
-        var usedNames = new Set();
-        var titleCounts = {};
-        items.forEach(function (it) {
-          titleCounts[it.title] = (titleCounts[it.title] || 0) + 1;
-        });
-
-        function addOtherFile(item, index, ext, arrayBuf) {
-          var safeTitle = item.title.replace(/[/\\:*?"<>|]/g, "_").trim() || "file";
-          if (safeTitle.toLowerCase().endsWith(ext)) {
-            safeTitle = safeTitle.slice(0, -ext.length).trim() || "file";
-          }
-          var finalName = index + 1 + "_" + safeTitle + ext;
-          var counter = 1;
-          while (usedNames.has(finalName.toLowerCase())) {
-            finalName = index + 1 + "_" + safeTitle + " (" + counter + ")" + ext;
-            counter++;
-          }
-          usedNames.add(finalName.toLowerCase());
-          res.otherFiles.push({ name: finalName, data: arrayBuf });
-          if (getOfficeExtension(finalName)) res.officeFiles.push(finalName);
-          return finalName;
+      // Fetch selected resources in list order so filenames and bookmarks stay in sync.
+      async function processItems(items, baseName, options) {
+        const mergedPdf = options.originals ? null : await PDFLib.PDFDocument.create();
+        const result = { mergedPdf, files: [], failures: [], outline: [] };
+        const titleCounts = new Map();
+        for (const { item } of items) {
+          titleCounts.set(item.title, (titleCounts.get(item.title) || 0) + 1);
         }
 
-        for (var i = 0; i < items.length; i++) {
-          if (opts.shouldCancel && opts.shouldCancel()) {
-            res.cancelled = true;
-            break;
-          }
-          var item = items[i];
-          var url = item.isSlideUrl
-            ? item.id
-            : "/Academy/s/referenceMeterials/downloadcoursedoc/" + item.id;
-          if (opts.onProgress) opts.onProgress(i, items.length, item);
+        for (const [index, entry] of items.entries()) {
+          if (options.shouldCancel()) break;
+          const { item, number } = entry;
+          options.onProgress(index + 1, items.length, item);
+          setItemState(item, "busy", "fetching\u2026");
 
           try {
-            var resp = await fetch(url, { credentials: "same-origin" });
-            if (!resp.ok) throw new Error("HTTP " + resp.status);
-            var arrayBuf = await resp.arrayBuffer();
-            var hdr = new Uint8Array(arrayBuf.slice(0, 512));
-            var isPdf =
-              hdr[0] === 0x25 && hdr[1] === 0x50 && hdr[2] === 0x44 && hdr[3] === 0x46;
-            var responseFilename = getResponseFilename(resp);
-            var officeExtension = await getOfficeExtensionFromFile(
-              arrayBuf,
-              responseFilename,
-              item.title,
-              resp.headers.get("Content-Type"),
-            );
-            var preservedExt =
-              officeExtension || getPreservedExtension(responseFilename, item.title);
-            var archiveExt = preservedExt
-              ? ""
-              : getArchiveExtension(hdr, responseFilename, item.title);
-
-            if (archiveExt === ".zip" && !isPdf) {
-              console.warn(
-                "[PESUClaw] Treating as ZIP:",
-                item.title,
-                "| filename:",
-                responseFilename,
-                "| type:",
-                resp.headers.get("Content-Type"),
-              );
-            }
-
-            if (isPdf) {
-              try {
-                var srcPdf = await PDFDocument.load(arrayBuf, { ignoreEncryption: true });
-                var startPage = mergedPdf.getPageCount();
-                var pages = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
-                pages.forEach(function (p) {
-                  mergedPdf.addPage(p);
-                });
-                res.outline.push({
-                  title:
-                    titleCounts[item.title] > 1 &&
-                    item.className &&
-                    item.className !== item.title
-                      ? item.title + " [" + item.className + "]"
-                      : item.title,
-                  pageIndex: startPage,
-                });
-                res.pdfCount++;
-                setItemState(item, "merged", srcPdf.getPageCount() + " pg merged");
-              } catch (e) {
-                res.failed++;
-                setItemState(item, "failed", "error");
-              }
+            const file = await fetchResource(item, number, baseName);
+            if (mergedPdf && file.extension === ".pdf") {
+              const source = await PDFLib.PDFDocument.load(file.data, { ignoreEncryption: true });
+              const pageIndex = mergedPdf.getPageCount();
+              const pages = await mergedPdf.copyPages(source, source.getPageIndices());
+              for (const page of pages) mergedPdf.addPage(page);
+              const title = titleCounts.get(item.title) > 1 && item.className && item.className !== item.title
+                ? item.title + " [" + item.className + "]"
+                : item.title;
+              result.outline.push({ title, pageIndex });
+              setItemState(item, "merged", pages.length + " pg merged");
             } else {
-              var ext = preservedExt || archiveExt;
-              if (!ext) {
-                var isOLE =
-                  hdr[0] === 0xd0 && hdr[1] === 0xcf && hdr[2] === 0x11 && hdr[3] === 0xe0;
-                ext = isOLE ? ".doc" : ".bin";
-              }
-              if (isArchiveExtension(ext)) res.archiveCount++;
-              var finalName = addOtherFile(item, i, ext, arrayBuf);
-              setItemState(item, "zipped", "zipped ." + finalName.split(".").pop());
+              setItemState(item, "zipped", "zipped " + file.extension);
             }
-          } catch (err) {
-            res.failed++;
-            setItemState(item, "failed", "failed");
+            result.files.push(file);
+          } catch (error) {
+            const reason = error.message || String(error);
+            result.failures.push({ entry, reason });
+            setItemState(item, "failed", reason);
           }
-
-          if (i < items.length - 1) await sleep(200);
+          if (index + 1 < items.length && !options.shouldCancel()) await sleep(200);
         }
 
-        if (res.pdfCount >= 2) addPdfOutline(mergedPdf, res.outline);
-        return res;
+        if (result.outline.length >= 2) addPdfOutline(mergedPdf, result.outline);
+        return result;
       }
 
-      // Adds a processed result to a JSZip. `folder` is "" or "A/B/".
-      async function packResult(zip, folder, baseName, typeLabel, res, groups, totals) {
-        if (res.pdfCount > 0) {
-          var bytes = await res.mergedPdf.save();
-          zip.file(folder + baseName + "_" + typeLabel + "_Merged.pdf", bytes);
-          totals.pdfs += res.pdfCount;
-          totals.pages += res.mergedPdf.getPageCount();
-        }
-        if (res.otherFiles.length > 0) {
-          var filesFolder = folder + "files/";
-          res.otherFiles.forEach(function (f) {
-            zip.file(filesFolder + f.name, f.data);
-          });
-          totals.others += res.otherFiles.length;
-          if (res.officeFiles.length > 0) {
-            groups.push({
-              output: folder + baseName + "_" + typeLabel + "_Office_Merged.pdf",
-              files: res.officeFiles.map(function (n) {
-                return filesFolder + n;
-              }),
-            });
+      async function packUnit(zip, unitResults, output, options) {
+        const hasOffice = unitResults.some(({ result }) =>
+          result.files.some(file => getOfficeExtension(file.name)),
+        );
+        const sources = [];
+        for (const { result, folder, baseName, fileFolder } of unitResults) {
+          if (result.outline.length) {
+            const bytes = await result.mergedPdf.save();
+            options.totals.pdfs += result.outline.length;
+            options.totals.pages += result.mergedPdf.getPageCount();
+            if (options.direct) {
+              options.directPdf = { bytes, name: baseName + ".pdf" };
+            } else {
+              zip.file(folder + baseName + ".pdf", bytes);
+            }
+          }
+          for (const file of result.files) {
+            const isPdf = file.extension === ".pdf";
+            if (isPdf && !options.originals && !hasOffice) continue;
+            const path = fileFolder + file.name;
+            zip.file(path, file.data);
+            options.totals.files++;
+            if (hasOffice && (isPdf || getOfficeExtension(file.name))) sources.push(path);
           }
         }
-        totals.failed += res.failed;
+        if (sources.length) {
+          const mixed = sources.some(path => getFilenameExtension(path) === ".pdf");
+          options.groups.push({
+            output: output + (mixed ? "_combined.pdf" : "_office_merged.pdf"),
+            files: sources,
+          });
+        }
       }
 
       function addMergeHelpers(zip, groups) {
@@ -1498,310 +1629,246 @@ if __name__ == '__main__':
         zip.file("run_merge_linux.sh", createUnixMergeLauncher());
       }
 
-      // ─── Single type: merged PDF + ZIP of the other files ───
-      async function mergeAndDownload(unitText, items, typeName, btn) {
-        if (!items.length) {
-          setStatus("Nothing selected to download", "info");
-          return;
-        }
-        setBtnLabel(btn, "Working\u2026");
-        btn.removeAttr("data-state").prop("disabled", true);
-        setBusy(true);
-        setStatus("Starting\u2026", "loading");
-        progressWrap.show();
-
-        var safeName = safeFileName(unitText, "files");
-        var statusParts = [];
-        try {
-          var res = await processItems(items, typeName, {
-            onProgress: function (i, n, item) {
-              statusDiv.text(
-                "Fetching " + typeName + " " + (i + 1) + "/" + n + ": " + item.title,
-              );
-              progressBar.css("width", Math.round(((i + 1) / n) * 100) + "%");
-            },
-          });
-
-          if (res.pdfCount > 0) {
-            statusDiv.text(
-              "Saving " + typeName + " merged PDF (" + res.mergedPdf.getPageCount() + " pages)...",
-            );
-            var pdfBytes = await res.mergedPdf.save();
-            var pdfBlob = new Blob([pdfBytes], { type: "application/pdf" });
-            triggerDownload(pdfBlob, safeName + "_" + typeName + "_Merged.pdf");
-            statusParts.push(
-              res.pdfCount + (res.pdfCount === 1 ? " PDF" : " PDFs") + " merged \u00b7 " +
-                res.mergedPdf.getPageCount() + " pages \u00b7 " + formatSize(pdfBlob.size),
-            );
-          }
-
-          if (res.otherFiles.length > 0) {
-            statusDiv.text("Creating " + typeName + " ZIP...");
-            await sleep(500);
-            var zip = new JSZip();
-            res.otherFiles.forEach(function (f) {
-              zip.file(f.name, f.data);
-            });
-            addMergeHelpers(
-              zip,
-              res.officeFiles.length
-                ? [
-                    {
-                      output: safeName + "_" + typeName + "_Office_Merged.pdf",
-                      files: res.officeFiles,
-                    },
-                  ]
-                : [],
-            );
-            var zipBlob = await zip.generateAsync({ type: "blob" });
-            triggerDownload(zipBlob, safeName + "_" + typeName + "_files.zip");
-            statusParts.push(
-              res.otherFiles.length + (res.otherFiles.length === 1 ? " file" : " files") +
-                " zipped" +
-                (res.officeFiles.length ? " \u00b7 merge script included" : "") +
-                " \u00b7 " + formatSize(zipBlob.size),
-            );
-          }
-
-          if (res.pdfCount === 0 && res.otherFiles.length === 0) {
-            btn.attr("data-state", "error");
-            setBtnLabel(btn, "Nothing downloaded");
-            setStatus(
-              "Could not process any files." + (res.failed ? " " + res.failed + " failed." : ""),
-              "error",
-            );
-          } else {
-            btn.attr("data-state", "done");
-            setBtnLabel(btn, "Downloaded");
-            if (res.failed) statusParts.push(res.failed + " failed \u2014 see the red chips");
-            setStatusLines(statusParts, res.failed ? "info" : "ok");
-          }
-        } catch (err) {
-          console.error("[PESUClaw] Merge failed:", err);
-          btn.attr("data-state", "error");
-          setBtnLabel(btn, "Failed \u2014 try again");
-          setStatus("Failed: " + (err && err.message ? err.message : err), "error");
-        }
-        btn.prop("disabled", false);
-        setBusy(false);
-        progressWrap.hide();
-        // Put the button label back after a moment
-        setTimeout(function () {
-          btn.removeAttr("data-state");
-          _refreshSummary();
-        }, 4500);
-      }
-
-      // ─── Bulk: selected types of this unit, or every unit, in one ZIP ───
-      // mode: "current" | "all"
-      async function runBulk(mode, types, btn) {
-        if (_bulkRunning || !types.length) return;
+      function beginDownload(btn) {
         _bulkRunning = true;
         _bulkCancel = false;
-        _fetchVersion++; // cancel any in-flight scan
+        _fetchVersion++;
         _fetching = false;
-
-        var $startAnchor = getActiveUnitAnchor();
-        var startUnitId = $startAnchor.length ? parseUnitId($startAnchor) : null;
-
-        var units = [];
-        if (mode === "all") {
-          getUnitAnchors().each(function () {
-            var id = parseUnitId($(this));
-            if (
-              id &&
-              !units.some(function (u) {
-                return u.id === id;
-              })
-            ) {
-              units.push({ id: id, el: this, label: getUnitLabel($(this)) });
-            }
-          });
-        } else if ($startAnchor.length && startUnitId) {
-          units.push({
-            id: startUnitId,
-            el: $startAnchor[0],
-            label: getUnitLabel($startAnchor),
-          });
-        }
-        if (!units.length) {
-          setStatus("Could not find any units", "error");
-          _bulkRunning = false;
-          return;
-        }
-
-        var multiUnit = units.length > 1;
-        var typesLabel = types
-          .map(function (rt) {
-            return rt.label;
-          })
-          .join("-");
-        var zip = new JSZip();
-        var groups = [];
-        var totals = { pdfs: 0, pages: 0, others: 0, failed: 0 };
-        var skippedUnits = [];
-        var summaryLines = [];
-        var bulkKind = "info";
-
         setBusy(true);
         refetchBtn.prop("disabled", true);
+        const buttonLabel = btn.find(".pesu-btn-label").text();
         setBtnLabel(btn, "Working\u2026");
         setStatus("Starting\u2026", "loading");
         cancelBtn.show();
         progressWrap.show();
         progressBar.css("width", "2%");
+        return buttonLabel;
+      }
 
-        function cancelled() {
-          return _bulkCancel;
+      function endDownload(btn, buttonLabel) {
+        _bulkRunning = false;
+        _bulkCancel = false;
+        cancelBtn.hide();
+        progressWrap.hide();
+        refetchBtn.prop("disabled", false);
+        setBusy(false);
+        setBtnLabel(btn, buttonLabel);
+        renderRecoveryActions();
+      }
+
+      async function retryFailedDownloads(btn) {
+        if (_bulkRunning || !downloadRecovery) return;
+        const recovery = downloadRecovery;
+        const buttonLabel = beginDownload(btn);
+        try {
+          const zip = new JSZip();
+          const failures = [];
+          const recovered = [];
+          for (const [index, failure] of recovery.failures.entries()) {
+            if (_bulkCancel) break;
+            const { entry, baseName, fileFolder } = failure;
+            statusDiv.text("Retrying " + (index + 1) + "/" + recovery.failures.length + " · " + entry.item.title);
+            progressBar.css("width", (index + 1) / recovery.failures.length * 100 + "%");
+            try {
+              const file = await fetchResource(entry.item, entry.number, baseName);
+              zip.file(fileFolder + file.name, file.data);
+              recovered.push(entry.item);
+            } catch (error) {
+              const reason = error.message || String(error);
+              setItemState(entry.item, "failed", reason);
+              failures.push({ ...failure, reason });
+            }
+            if (index + 1 < recovery.failures.length && !_bulkCancel) await sleep(200);
+          }
+          const blob = recovered.length && !_bulkCancel ? await zip.generateAsync({ type: "blob" }) : null;
+          if (_bulkCancel) {
+            setStatus("Cancelled. The failed downloads are still available to retry.", "info");
+            return;
+          }
+          if (blob) {
+            triggerDownload(blob, recovery.name + "_recovered.zip");
+            for (const item of recovered) setItemState(item, "done", "recovered");
+          }
+          downloadRecovery = failures.length ? { name: recovery.name, failures } : null;
+          const status = recovered.length + " recovered" + (failures.length ? " · " + failures.length + " still failed" : "");
+          setStatus(status, failures.length ? "error" : "ok");
+        } catch (error) {
+          setStatus("Could not save recovered files · " + (error.message || String(error)), "error");
+        } finally {
+          endDownload(btn, buttonLabel);
         }
-        function overall(unitIndex, fraction) {
-          return Math.max(2, Math.round(((unitIndex + fraction) / units.length) * 100));
+      }
+
+      // The current-unit and all-units buttons use the same scan and export flow.
+      async function runBulk(mode, types, btn, options = {}) {
+        if (_bulkRunning || !types.length) return;
+        const $startAnchor = getActiveUnitAnchor();
+        const startUnitId = $startAnchor.length ? parseUnitId($startAnchor) : null;
+        const units = [];
+        const seenUnitIds = new Set();
+        const retryUnits = options.retryUnits;
+        const scanOnly = !!retryUnits;
+        const anchors = mode === "all" ? getUnitAnchors() : $startAnchor;
+        anchors.each(function () {
+          const $anchor = $(this);
+          const id = parseUnitId($anchor);
+          if (!id || seenUnitIds.has(id) || (retryUnits && !retryUnits.has(id))) return;
+          seenUnitIds.add(id);
+          units.push({ id, el: this, label: getUnitLabel($anchor), naming: getUnitDownloadInfo($anchor) });
+        });
+        if (!units.length) {
+          setStatus("Could not find any units", "error");
+          return;
+        }
+
+        const originals = downloadFormat === "originals";
+        const direct = mode === "current" && types.length === 1 && !originals;
+        const multiUnit = mode === "all" && getUnitAnchors().length > 1;
+        const subject = getCourseAbbreviation();
+        const typesLabel = types.map(type => type.label.toLowerCase()).join("-");
+        const downloadName = mode === "all"
+          ? subject + "_all_units_" + typesLabel
+          : getDownloadBaseName(subject, units[0].naming, typesLabel);
+        const zipName = downloadName + (originals ? "_originals" : direct ? "_files" : "");
+        const zip = new JSZip();
+        const output = {
+          originals, direct, directPdf: null, groups: [], totals: { pdfs: 0, pages: 0, files: 0 },
+        };
+        const scanFailures = [];
+        const failedUnitIds = new Set();
+        const downloadFailures = [];
+        const summary = [];
+        let kind = "info";
+        const buttonLabel = beginDownload(btn);
+
+        function cancelled() { return _bulkCancel; }
+        function progress(unitIndex, fraction) {
+          progressBar.css("width",
+            Math.max(2, Math.round(((unitIndex + fraction) / units.length) * 100)) + "%");
+        }
+        function reportScanFailure(unit, reason) {
+          failedUnitIds.add(unit.id);
+          scanFailures.push(unit.label + " · " + reason);
         }
 
         try {
-          for (var ui = 0; ui < units.length; ui++) {
-            if (_bulkCancel) break;
-            var u = units[ui];
-            var prefix = multiUnit ? "Unit " + (ui + 1) + "/" + units.length + " (" + u.label + "): " : "";
-
+          for (const [unitIndex, unit] of units.entries()) {
+            if (cancelled()) break;
+            const prefix = multiUnit ? "Unit " + (unitIndex + 1) + "/" + units.length + " (" + unit.label + "): " : "";
             statusDiv.text(prefix + "opening...");
-            progressBar.css("width", overall(ui, 0) + "%");
-            if (getActiveUnitId() !== u.id) u.el.click();
-            var ready = await waitForUnitReady(u.id, cancelled, multiUnit ? 80 : 50);
+            progress(unitIndex, 0);
+            if (getActiveUnitId() !== unit.id) unit.el.click();
+            const ready = await waitForUnitReady(unit.id, cancelled, multiUnit ? 80 : 50);
             if (ready === "cancelled") break;
             if (ready !== "ready") {
-              skippedUnits.push(u.label);
+              reportScanFailure(unit, "Could not load unit");
               continue;
             }
 
-            var unitKey = getActiveUnitText();
-            unitLabels[unitKey] = u.label;
-            if (!cache[unitKey]) cache[unitKey] = {};
-            var cachedUnit = cache[unitKey];
-            var collected = collectClasses(u.id);
-
-            // Scan whatever hasn't been scanned yet for the chosen types
-            var missingTypes = types.filter(function (rt) {
-              return !cachedUnit.hasOwnProperty(rt.id);
-            });
-            if (missingTypes.length && collected.subjectid && collected.classes.length) {
-              var scanned = {};
-              missingTypes.forEach(function (rt) {
-                scanned[rt.id] = [];
-              });
-              var totalSteps = collected.classes.length * missingTypes.length;
-              var step = 0;
-              for (var ci = 0; ci < collected.classes.length && !_bulkCancel; ci++) {
-                for (var mi = 0; mi < missingTypes.length && !_bulkCancel; mi++) {
-                  var cls = collected.classes[ci];
-                  var mt = missingTypes[mi];
-                  step++;
-                  statusDiv.text(
-                    prefix + "scanning " + mt.label + " " + (ci + 1) + "/" +
-                      collected.classes.length + ": " + cls.name,
-                  );
-                  progressBar.css("width", overall(ui, (step / totalSteps) * 0.3) + "%");
-                  try {
-                    var found = await scanClassForType(collected.subjectid, cls, mt.id, mt.label);
-                    scanned[mt.id] = scanned[mt.id].concat(found);
-                  } catch (scanErr) {
-                    console.warn("[PESUClaw] warn: " + cls.name + " (" + mt.label + ")", scanErr);
-                  }
-                  await sleep(300);
-                }
+            unitLabels[unit.id] = unit.label;
+            const cachedUnit = cache[unit.id] || (cache[unit.id] = {});
+            const scanTypes = types.filter(type => !cachedUnit[type.id] ||
+              (scanOnly && getScanResults(cachedUnit, type.id).some(result => result.error)));
+            if (scanTypes.length) {
+              const collected = collectClasses(unit.id);
+              if (!collected.subjectid) {
+                reportScanFailure(unit, "Could not detect course content");
+                continue;
               }
-              if (_bulkCancel) break;
-              missingTypes.forEach(function (rt) {
-                cachedUnit[rt.id] = scanned[rt.id];
-              });
-            }
-
-            var unitSafe = safeFileName(u.label, "Unit" + (ui + 1));
-            for (var ti = 0; ti < types.length; ti++) {
-              if (_bulkCancel) break;
-              var rt = types[ti];
-              var chosen = (cachedUnit[rt.id] || []).filter(isItemSelected);
-              if (!chosen.length) continue;
-
-              var folder = multiUnit
-                ? unitSafe + "/" + rt.label + "/"
-                : types.length > 1
-                  ? rt.label + "/"
-                  : "";
-              var res = await processItems(chosen, rt.label, {
+              const completed = await scanUnit(cachedUnit, collected, scanTypes, {
+                retry: scanOnly,
                 shouldCancel: cancelled,
-                onProgress: function (i, n, item) {
-                  statusDiv.text(
-                    prefix + "fetching " + rt.label + " " + (i + 1) + "/" + n + ": " + item.title,
-                  );
-                  progressBar.css(
-                    "width",
-                    overall(ui, 0.3 + 0.7 * ((ti + i / n) / types.length)) + "%",
-                  );
+                onProgress: function (step, count, cls, type) {
+                  statusDiv.text(prefix + "scanning " + type.label + " " + step + "/" + count + ": " + cls.name);
+                  progress(unitIndex, (step / count) * 0.3);
                 },
               });
-              if (res.cancelled) break;
-              await packResult(zip, folder, unitSafe, rt.label, res, groups, totals);
+              if (!completed) break;
             }
+            for (const failure of describeScanFailures(cachedUnit, types)) reportScanFailure(unit, failure);
+            if (scanOnly) continue;
+
+            const unitFolder = multiUnit ? "unit_" + unit.naming.number + "_" + unit.naming.abbreviation + "/" : "";
+            const unitResults = [];
+            for (const [typeIndex, type] of types.entries()) {
+              if (cancelled()) break;
+              const chosen = getSelectedItems(getScannedItems(cachedUnit, type.id));
+              if (!chosen.length) continue;
+
+              const folder = multiUnit || types.length > 1 ? unitFolder + type.label + "/" : "";
+              const fileFolder = direct ? folder : folder + "files/";
+              const baseName = getDownloadBaseName(subject, unit.naming, type.label);
+              const result = await processItems(chosen, baseName, {
+                originals,
+                shouldCancel: cancelled,
+                onProgress: function (step, count, item) {
+                  statusDiv.text(prefix + "fetching " + type.label + " " + step + "/" + count + ": " + item.title);
+                  progress(unitIndex, 0.3 + 0.7 * ((typeIndex + step / count) / types.length));
+                },
+              });
+              for (const failure of result.failures) downloadFailures.push({ ...failure, baseName, fileFolder });
+              unitResults.push({ result, folder, baseName, fileFolder });
+            }
+            if (cancelled()) break;
+            await packUnit(zip, unitResults, unitFolder + getDownloadBaseName(subject, unit.naming, typesLabel), output);
           }
 
-          if (_bulkCancel) {
-            summaryLines.push("Cancelled \u2014 nothing was downloaded.");
-            bulkKind = "info";
-          } else if (totals.pdfs + totals.others === 0) {
-            summaryLines.push("No files were found to download.");
-            bulkKind = "info";
-          } else {
+          let zipBlob = null;
+          if (!cancelled() && (output.totals.files || (!direct && output.totals.pdfs))) {
             statusDiv.text("Creating ZIP...");
-            addMergeHelpers(zip, groups);
-            var blob = await zip.generateAsync({ type: "blob" });
-            var zipName =
-              (multiUnit ? "PESU_AllUnits" : safeFileName(units[0].label, "files")) +
-              "_" + typesLabel + ".zip";
-            triggerDownload(blob, zipName);
-            bulkKind = "ok";
-            summaryLines.push(
-              (multiUnit ? units.length - skippedUnits.length + " units \u00b7 " : "") +
-                totals.pdfs + " PDFs merged (" + totals.pages + " pages) \u00b7 " +
-                totals.others + " other files" +
-                (groups.length ? " \u00b7 merge script included" : "") +
-                " \u00b7 " + formatSize(blob.size),
-            );
+            addMergeHelpers(zip, output.groups);
+            zipBlob = await zip.generateAsync({ type: "blob" });
           }
-          if (skippedUnits.length) {
-            summaryLines.push("No content found for: " + skippedUnits.join(", "));
+          if (cancelled()) {
+            summary.push("Cancelled. Nothing was downloaded.");
+          } else {
+            if (mode === "all") {
+              scanRecovery = scanFailures.length ? { types, unitIds: failedUnitIds, details: scanFailures } : null;
+            }
+            if (!scanOnly) {
+              downloadRecovery = downloadFailures.length ? { name: zipName, failures: downloadFailures } : null;
+            }
+            if (output.directPdf) {
+              triggerDownload(new Blob([output.directPdf.bytes], { type: "application/pdf" }), output.directPdf.name);
+            }
+            if (zipBlob) triggerDownload(zipBlob, zipName + ".zip");
+            if (output.totals.pdfs) {
+              summary.push(output.totals.pdfs + " PDF(s) merged (" + output.totals.pages + " pages)");
+            }
+            if (output.totals.files) {
+              summary.push(output.totals.files + " source file(s) zipped" +
+                (output.groups.length ? " · PDF merge helper included" : "") + " · " + formatSize(zipBlob.size));
+            }
+            if (scanFailures.length) summary.push(scanFailures.length + " scan failure(s)");
+            if (downloadFailures.length) summary.push(downloadFailures.length + " download failure(s)");
+            if (!summary.length) summary.push(scanOnly ? "Failed scans retried successfully." : "No files selected or available.");
+            if (scanFailures.length || downloadFailures.length) kind = "error";
+            else if (scanOnly || zipBlob || output.directPdf) kind = "ok";
           }
-          if (totals.failed) summaryLines.push(totals.failed + " failed");
-        } catch (err) {
-          console.error("[PESUClaw] Bulk download failed:", err);
-          summaryLines.push("Failed: " + (err && err.message ? err.message : err));
-          bulkKind = "error";
+        } catch (error) {
+          console.error("[PESUClaw] Download failed:", error);
+          summary.push("Could not finish · " + (error.message || String(error)));
+          kind = "error";
         } finally {
-          // Put the page back on the unit the user was looking at
-          if (
-            multiUnit &&
-            startUnitId &&
-            $startAnchor.length &&
-            getActiveUnitId() !== startUnitId
-          ) {
-            $startAnchor[0].click();
-            await waitForUnitReady(startUnitId, function () {
-              return false;
-            }, 50);
+          try {
+            if (startUnitId && getActiveUnitId() !== startUnitId) {
+              $startAnchor[0].click();
+              await waitForUnitReady(startUnitId, () => false, 50);
+            }
+          } finally {
+            endDownload(btn, buttonLabel);
+            _lastActiveTab = getActiveUnitKey();
+            renderOrFetch();
+            setStatusLines(summary, kind);
           }
-          _bulkRunning = false;
-          _bulkCancel = false;
-          cancelBtn.hide();
-          progressWrap.hide();
-          refetchBtn.prop("disabled", false);
-          setBusy(false);
-          _lastActiveTab = getActiveUnitText();
-          renderOrFetch();
-          setStatusLines(summaryLines, bulkKind);
         }
       }
 
       // ─── Fetch & render ───
+      function getResourceKey(item) {
+        return (item.isSlideUrl ? "u:" : "d:") + item.id;
+      }
+
       // Scans one class row for downloadable resources of one type.
       // Returns a de-duplicated array of items; throws if the request fails.
       async function scanClassForType(subjectid, cls, typeId, typeLabel) {
@@ -1814,8 +1881,15 @@ if __name__ == '__main__':
           id: typeId,
           unitid: cls.id,
         });
+        if (response == null) return found;
         if (typeof response === "string") {
           var $html = $("<div>").html(response);
+          if ($html.find('input[type="password"]').length) throw new Error("PESU Academy sign-in required");
+          // Preserve the page order even when different patterns discover adjacent files.
+          const sourceOrder = new Map();
+          $html.find("[onclick], a[href], source[src], video[src], iframe[src]").each(function (index) {
+            sourceOrder.set(this, index);
+          });
           var itemsBefore = found.length;
           // Pattern 1: onclick with downloadcoursedoc('id')
           $html
@@ -1825,6 +1899,7 @@ if __name__ == '__main__':
               var m = onclick.match(/downloadcoursedoc\('([^']+)'\)/);
               if (m) {
                 found.push({
+                  order: sourceOrder.get(this),
                   title: $(this).text().trim() || cls.name,
                   id: m[1],
                   className: cls.name,
@@ -1841,6 +1916,7 @@ if __name__ == '__main__':
               if (m) {
                 var slideUrl = m[1].split("#")[0];
                 found.push({
+                  order: sourceOrder.get(this),
                   title: $(this).text().trim() || cls.name,
                   id: slideUrl,
                   className: cls.name,
@@ -1855,6 +1931,7 @@ if __name__ == '__main__':
             var m = href.match(/downloadcoursedoc\/([^/?#]+)/);
             if (m) {
               found.push({
+                order: sourceOrder.get(this),
                 title: $(this).text().trim() || cls.name,
                 id: m[1],
                 className: cls.name,
@@ -1879,6 +1956,7 @@ if __name__ == '__main__':
               var m = onclick.match(patterns[pi]);
               if (m) {
                 found.push({
+                  order: sourceOrder.get(this),
                   title: $(this).text().trim() || cls.name,
                   id: m[1],
                   className: cls.name,
@@ -1894,6 +1972,7 @@ if __name__ == '__main__':
             var m = href.match(/referenceMeterials\/[^/]+\/([^/?#]+)/);
             if (m) {
               found.push({
+                order: sourceOrder.get(this),
                 title: $(this).text().trim() || cls.name,
                 id: m[1],
                 className: cls.name,
@@ -1906,6 +1985,7 @@ if __name__ == '__main__':
             var src = $(this).attr("src") || "";
             if (src) {
               found.push({
+                order: sourceOrder.get(this),
                 title: cls.name,
                 id: src,
                 className: cls.name,
@@ -1937,6 +2017,7 @@ if __name__ == '__main__':
             var src = $(this).attr("src") || "";
             if (src && src.length > 5) {
               found.push({
+                order: sourceOrder.get(this),
                 title: cls.name,
                 id: src,
                 className: cls.name,
@@ -1978,192 +2059,81 @@ if __name__ == '__main__':
               response.substring(0, 2000),
             );
           }
+        } else {
+          throw new Error("Unexpected scan response from PESU Academy");
         }
         var seenKeys = new Set();
         return found.filter(function (it) {
-          var key = (it.isSlideUrl ? "u:" : "d:") + it.id;
+          var key = getResourceKey(it);
           if (seenKeys.has(key)) return false;
           seenKeys.add(key);
           return true;
+        }).sort(function (a, b) {
+          return (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER);
         });
       }
 
-      async function fetchAndRender(force) {
-        // Cancel previous fetch by bumping version
-        _fetchVersion++;
-        var myVersion = _fetchVersion;
-        _fetching = false; // allow re-entry
+      async function fetchAndRender(mode) {
         if (_bulkRunning) return;
+        const version = ++_fetchVersion;
+        function cancelled() { return version !== _fetchVersion; }
 
-        var unitKey = getActiveUnitText();
-        if (!cache[unitKey]) cache[unitKey] = {};
-        var cachedUnit = cache[unitKey];
-
-        // Only scan the selected types that aren't cached yet
-        var typesToFetch = force
-          ? selectedTypes.slice()
-          : selectedTypes.filter(function (tid) {
-              return !cachedUnit.hasOwnProperty(tid);
-            });
-        if (!typesToFetch.length) {
-          console.log("[PESUClaw] Cache hit: " + unitKey);
+        const unitKey = getActiveUnitKey();
+        const cachedUnit = cache[unitKey] || (cache[unitKey] = {});
+        const retry = mode === "retry";
+        const types = getSelectedTypeObjs().filter(type => {
+          if (retry) return getScanResults(cachedUnit, type.id).some(result => result.error);
+          return mode === true || !cachedUnit[type.id];
+        });
+        if (!types.length) {
+          _fetching = false;
+          refetchBtn.prop("disabled", false);
           renderItems(unitKey, cachedUnit, true);
           return;
         }
 
         _fetching = true;
         refetchBtn.prop("disabled", true);
-        titleDiv.text(unitLabels[unitKey] || unitKey);
-        setStatus("Detecting course content...", "loading");
+        titleDiv.text(unitLabels[unitKey] || getActiveUnitText());
+        setStatus(retry ? "Retrying failed scans..." : "Detecting course content...", "loading");
         clearView();
         showSkeleton();
         progressWrap.show();
         progressBar.css("width", "20%");
 
-        // Helper to check if this fetch is still current
-        function isCancelled() {
-          return _fetchVersion !== myVersion;
-        }
-
         try {
-          // PESU exposes course-content IDs directly in the page.
-          // (The old /getCourse endpoint returns 403, so it isn't used.)
-          var $activeUnit = getActiveUnitAnchor();
-          if (!$activeUnit.length) {
-            throw new Error("Could not determine active PESU unit");
-          }
-          var activeUnitId = parseUnitId($activeUnit);
-          if (!activeUnitId) {
-            throw new Error("Could not determine active unit ID");
-          }
-          var activeUnitText = getUnitLabel($activeUnit) || unitKey;
-          unitLabels[unitKey] = activeUnitText;
-          console.log("[PESUClaw] Active unit:", activeUnitText, "| ID:", activeUnitId);
+          const $anchor = getActiveUnitAnchor();
+          const unitId = parseUnitId($anchor);
+          if (!unitId) throw new Error("Could not determine active PESU unit");
+          unitLabels[unitKey] = getUnitLabel($anchor) || getActiveUnitText();
+          const ready = await waitForUnitReady(unitId, cancelled, 50);
+          if (ready === "cancelled" || cancelled()) return;
+          if (ready !== "ready") throw new Error("PESU course content did not update for this unit");
 
-          var readiness = await waitForUnitReady(activeUnitId, isCancelled, 50);
-          if (readiness === "cancelled" || isCancelled()) {
-            _fetching = false;
-            return;
-          }
-          if (readiness !== "ready") {
-            throw new Error(
-              "PESU course content did not update for unit " + activeUnitId,
-            );
-          }
-
-          // Now that the DOM definitely contains the active unit,
-          // collect ONLY its course-content rows.
-          var collected = collectClasses(activeUnitId);
-          var subjectid = collected.subjectid;
-          var classes = collected.classes;
-          if (!subjectid) {
-            throw new Error(
-              "Could not determine subject ID from active unit content",
-            );
-          }
-          console.log(
-            "[PESUClaw] Unit:", activeUnitText, "| ID:", activeUnitId,
-            "| Subject:", subjectid, "| Content found:", classes.length,
-          );
-          console.log(
-            "[PESUClaw] Content IDs:",
-            classes.map(function (c) {
-              return c.id + " \u2192 " + c.name;
-            }),
-          );
-
-          if (!classes.length) {
-            setStatus("No course content found", "info");
-            showEmpty(
-              "No course content in this unit",
-              "PESU didn\u2019t list any classes here. Try another unit.",
-            );
+          const collected = collectClasses(unitId);
+          if (!collected.subjectid) throw new Error("Could not determine subject ID from active unit content");
+          const completed = await scanUnit(cachedUnit, collected, types, {
+            retry,
+            shouldCancel: cancelled,
+            onProgress: function (step, count, cls, type) {
+              progressBar.css("width", 25 + Math.round((step / count) * 70) + "%");
+              statusDiv.text("Scanning " + type.label + " " + step + "/" + count + " · " + cls.name);
+            },
+          });
+          if (completed && !cancelled()) renderItems(unitKey, cachedUnit, false);
+        } catch (error) {
+          if (cancelled()) return;
+          console.error("[PESUClaw] Scan failed:", error);
+          contentArea.empty();
+          setStatus("Could not load this unit", "error");
+          showEmpty("Something went wrong", error.message || String(error), { error: true, retry: true });
+        } finally {
+          if (!cancelled()) {
             _fetching = false;
             refetchBtn.prop("disabled", false);
             progressWrap.hide();
-            return;
           }
-
-          // Scan download links for each selected resource type
-          var newItems = {};
-          typesToFetch.forEach(function (tid) {
-            newItems[tid] = [];
-          });
-
-          var totalSteps = classes.length * typesToFetch.length;
-          var step = 0;
-
-          for (var i = 0; i < classes.length; i++) {
-            var cls = classes[i];
-            for (var ti = 0; ti < typesToFetch.length; ti++) {
-              var typeId = typesToFetch[ti];
-              var typeLabel = "";
-              for (var ri = 0; ri < RESOURCE_TYPES.length; ri++) {
-                if (RESOURCE_TYPES[ri].id === typeId) {
-                  typeLabel = RESOURCE_TYPES[ri].label;
-                  break;
-                }
-              }
-              step++;
-              progressBar.css("width", 25 + Math.round((step / totalSteps) * 70) + "%");
-              statusDiv.text(
-                "Scanning " + typeLabel + " " + (i + 1) + "/" + classes.length + ": " + cls.name,
-              );
-              if (isCancelled()) {
-                _fetching = false;
-                return;
-              }
-
-              try {
-                var found = await scanClassForType(subjectid, cls, typeId, typeLabel);
-                newItems[typeId] = newItems[typeId].concat(found);
-              } catch (err) {
-                console.warn(
-                  "[PESUClaw] warn: " + cls.name + " (" + typeLabel + ")",
-                  err.statusText || err,
-                );
-              }
-              if (step < totalSteps) await sleep(300);
-              if (isCancelled()) {
-                _fetching = false;
-                return;
-              }
-            }
-          }
-
-          progressBar.css("width", "100%");
-          progressWrap.hide();
-          if (isCancelled()) {
-            _fetching = false;
-            return;
-          }
-
-          // Store in cache per type
-          typesToFetch.forEach(function (tid) {
-            cachedUnit[tid] = newItems[tid];
-          });
-          var totalCached = 0;
-          Object.keys(cachedUnit).forEach(function (k) {
-            totalCached += cachedUnit[k].length;
-          });
-          console.log("[PESUClaw] Cached: " + unitKey + " (" + totalCached + " total items)");
-          renderItems(unitKey, cachedUnit, false);
-        } catch (err) {
-          console.error("[PESUClaw] Fetch error:", err);
-          var rawMsg = String(err.message || err);
-          setStatus("Couldn\u2019t load this unit", "error");
-          showEmpty(
-            "Something went wrong",
-            /did not update/i.test(rawMsg)
-              ? "PESU hasn\u2019t finished loading this unit. Give it a moment, then try again."
-              : rawMsg,
-            { error: true, retry: true },
-          );
-          progressWrap.hide();
         }
-
-        _fetching = false;
-        refetchBtn.prop("disabled", false);
       }
 
       // ─── Refetch ───
@@ -2172,11 +2142,11 @@ if __name__ == '__main__':
       });
 
       // ─── Tab change observer ───
-      var _lastActiveTab = getActiveUnitText();
+      var _lastActiveTab = getActiveUnitKey();
       var tabContainer = document.querySelector("#courselistunit");
       if (tabContainer) {
         var observer = new MutationObserver(function () {
-          var newTab = getActiveUnitText();
+          var newTab = getActiveUnitKey();
           if (newTab && newTab !== _lastActiveTab) {
             console.log("[PESUClaw] Tab: " + _lastActiveTab + " -> " + newTab);
             _lastActiveTab = newTab;

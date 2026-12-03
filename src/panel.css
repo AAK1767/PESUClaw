@@ -638,6 +638,57 @@
   gap: 8px;
 }
 
+#pesu-dl-helper .pesu-format {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--pc-muted);
+  font-size: 12px;
+}
+
+#pesu-dl-helper .pesu-format select {
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--pc-border-strong);
+  border-radius: 6px;
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+  font: inherit;
+}
+
+#pesu-dl-helper .pesu-recovery {
+  flex: 0 0 auto;
+  max-height: 28%;
+  overflow: auto;
+  padding: 0 14px;
+}
+
+#pesu-dl-helper .pesu-failures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin: 0 0 8px;
+  color: var(--pc-muted);
+  font-size: 12px;
+}
+
+#pesu-dl-helper .pesu-failures .pesu-btn {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: inherit;
+}
+
+#pesu-dl-helper .pesu-failures details[open] { flex-basis: 100%; }
+#pesu-dl-helper .pesu-failures summary { cursor: pointer; }
+#pesu-dl-helper .pesu-failures ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
 #pesu-dl-helper .pesu-btn {
   display: inline-flex;
   align-items: center;
@@ -700,16 +751,10 @@
   flex: 1 1 auto;
 }
 
-#pesu-dl-helper .pesu-hint {
-  margin-top: 8px;
-  color: var(--pc-faint);
-  font-size: 11px;
-  text-align: center;
-}
-
 /* ─── Busy state (bulk / merge running) ─── */
 #pesu-dl-helper.pesu-busy #pesu-dl-content,
 #pesu-dl-helper.pesu-busy .pesu-types,
+#pesu-dl-helper.pesu-busy .pesu-recovery,
 #pesu-dl-helper.pesu-busy .pesu-dl-actions {
   pointer-events: none;
   opacity: 0.55;
