@@ -161,7 +161,7 @@ zip.generateAsync({ type: 'blob' });    // → download
 
 A single-type ZIP uses `{subject}_unit_{number}_{type}_{unit}_files.zip`. **Originals ZIP** uses `_originals.zip` and keeps every selected source. Each file has its resource-list position before the same name stem and its title after it. The position distinguishes duplicate titles and stays consistent across formats and selections. A recovery ZIP uses `_recovered.zip` and includes the sources fetched by **Retry failed downloads**.
 
-When a unit has supported Office files, the bundle includes its original PDFs and records the ordered PDF and Office paths for `merge_office_files.py`. The helper converts the Office files and writes one bookmarked PDF per unit.
+When a resource type has supported Office files, the bundle records an ordered group for that unit and resource type. **Originals ZIP** groups refer to original paths. **Merge PDFs** groups refer to the merged PDF and its source page ranges, plus the original Office files. The helper writes one bookmarked PDF per group.
 
 ---
 

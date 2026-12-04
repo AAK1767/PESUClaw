@@ -24,8 +24,8 @@ A browser extension for **Chrome** and **Firefox** that adds bulk downloading of
 - **Retry failed work** — see which class scans or files failed and retry those requests. Recovered downloads come in a separate ZIP with their original file numbers
 
 ### Office helper
-- **Mixed-format PDF helper** — the download bundle includes `merge_office_files.py` when it contains DOC, DOCX, PPT, or PPTX files. It converts those files with LibreOffice or desktop Microsoft Office on Windows and combines them with the unit's original PDFs in course order, with one bookmark per source
-- **One script for all units** — the helper creates one `…_combined.pdf` per mixed-format unit and one `…_office_merged.pdf` per Office-only unit
+- **Mixed-format PDF helper** — the download bundle includes `merge_office_files.py` when it contains DOC, DOCX, PPT, or PPTX files. It converts those files with LibreOffice or desktop Microsoft Office on Windows and combines them with PDFs of the same resource type in course order, with one bookmark per source
+- **Separate PDFs by resource type** — the helper creates an `…_combined.pdf` for each mixed-format resource type and an `…_office_merged.pdf` for each Office-only resource type, within each unit
 - **Setup helpers** — bundles also include `requirements.txt`, `run_merge_windows.bat`, and `run_merge_linux.sh` to install the Python dependencies and run the helper
 
 ### Interface
@@ -92,7 +92,7 @@ Download the newest release zip and replace your unzipped folder's contents, the
 
 | You selected | You get |
 |--------------|---------|
-| Merge PDFs, one type | `DSA_unit_1_slides_IAG.pdf`, plus `DSA_unit_1_slides_IAG_files.zip` if there are non-PDF files |
+| Merge PDFs, one type | `DSA_unit_1_slides_IAG.pdf` for a PDF-only selection. If the selection contains supported Office files, one `DSA_unit_1_slides_IAG_files.zip` holds the inputs and merge helper. Other file formats go into a ZIP. |
 | Merge PDFs, several types | `DSA_unit_1_slides-notes_IAG.zip`, with a folder per type |
 | Originals ZIP | `DSA_unit_1_slides_IAG_originals.zip`, containing each selected source file |
 | **All units** | `DSA_all_units_slides-notes.zip` or `DSA_all_units_slides-notes_originals.zip`, according to the selected format |
@@ -109,7 +109,7 @@ PESUClaw reads each unit by clicking the page's own unit tabs, so you will see t
 
 ### Merging Office files
 
-If your download includes the merge helper, extract the ZIP and run `run_merge_windows.bat` (Windows) or `./run_merge_linux.sh` (Linux/macOS). The launcher installs the packages from `requirements.txt`. The helper groups the original PDFs and converted Office files by unit. It follows the resource type order shown in the panel and the file order within each type, then writes `…_combined.pdf` or `…_office_merged.pdf` with bookmarks. ZIPs made with **Merge PDFs** also include the original PDFs needed by the helper.
+If your download includes the merge helper, extract the ZIP and run `run_merge_windows.bat` (Windows) or `./run_merge_linux.sh` (Linux/macOS). The launcher installs the packages from `requirements.txt`. The helper processes each unit and resource type separately and follows its original file order. **Merge PDFs** stores one PDF for each PDF-only resource type. A mixed-format resource type stores its PDF pages once in `files/…_pdf_sources.pdf`, which the helper uses alongside the Office files to make `…_combined.pdf`.
 
 > **Note:** Please disable any download managers (IDM, FDM, JDownloader, etc.) or their browser extensions before using PESUClaw. They intercept file downloads and interfere with PDF merging and ZIP bundling.
 

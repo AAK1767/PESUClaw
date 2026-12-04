@@ -53,7 +53,7 @@
       if (!$("#courselistunit").length) return;
       console.log("[PESUClaw] Injecting UI");
 
-      var PESUCLAW_VERSION = "1.4.0";
+      var PESUCLAW_VERSION = "1.4.1";
       var latestReleaseUrl =
         "https://api.github.com/repos/AAK1767/PESUClaw/releases/latest";
       var repoUrl = "https://github.com/AAK1767/PESUClaw";
@@ -1343,7 +1343,7 @@
           : "";
       }
 
-      // Each group's file paths are in course order and relative to the extracted bundle.
+      // Each group is one unit and resource type. PDF ranges refer to the bundled merged PDF.
       function createOfficeMergeScript(groups) {
         var template = String.raw`#!/usr/bin/env python3
 """Merge the bundled PDFs and converted Office files in course order.
@@ -1361,7 +1361,7 @@ import sys
 import tempfile
 
 try:
-    from pypdf import PdfWriter
+    from pypdf import PdfReader, PdfWriter
 except ImportError:
     sys.exit('Missing PDF package. Run "python -m pip install pypdf".')
 
@@ -1431,13 +1431,21 @@ def main():
         temp_root = Path(temp_dir)
         for group_number, group in enumerate(GROUPS, start=1):
             writer = PdfWriter()
+            pdf_readers = {}
             output_path = bundle_dir / group['output']
             temp_output = None
             try:
-                for index, file_name in enumerate(group['files'], start=1):
+                for index, entry in enumerate(group['files'], start=1):
+                    file_name = entry['path'] if isinstance(entry, dict) else entry
                     source = bundle_dir / file_name
                     if not source.is_file():
                         sys.exit(f'Missing bundled file: {file_name}')
+                    if isinstance(entry, dict):
+                        if source not in pdf_readers:
+                            pdf_readers[source] = PdfReader(source)
+                        writer.append(pdf_readers[source], pages=tuple(entry['pages']),
+                                      outline_item=entry['title'], import_outline=False)
+                        continue
                     pdf_path = source
                     if source.suffix.lower() != '.pdf':
                         file_temp_dir = temp_root / f'{group_number}_{index}'
@@ -1565,16 +1573,23 @@ if __name__ == '__main__':
               const source = await PDFLib.PDFDocument.load(file.data, { ignoreEncryption: true });
               const pageIndex = mergedPdf.getPageCount();
               const pages = await mergedPdf.copyPages(source, source.getPageIndices());
+              if (!pages.length) throw new Error("PDF has no pages to merge");
               for (const page of pages) mergedPdf.addPage(page);
               const title = titleCounts.get(item.title) > 1 && item.className && item.className !== item.title
                 ? item.title + " [" + item.className + "]"
                 : item.title;
               result.outline.push({ title, pageIndex });
+              result.files.push({
+                name: file.name,
+                extension: file.extension,
+                title,
+                pages: [pageIndex, pageIndex + pages.length],
+              });
               setItemState(item, "merged", pages.length + " pg merged");
             } else {
+              result.files.push(file);
               setItemState(item, "zipped", "zipped " + file.extension);
             }
-            result.files.push(file);
           } catch (error) {
             const reason = error.message || String(error);
             result.failures.push({ entry, reason });
@@ -1587,35 +1602,36 @@ if __name__ == '__main__':
         return result;
       }
 
-      async function packUnit(zip, unitResults, output, options) {
-        const hasOffice = unitResults.some(({ result }) =>
-          result.files.some(file => getOfficeExtension(file.name)),
-        );
-        const sources = [];
-        for (const { result, folder, baseName, fileFolder } of unitResults) {
-          if (result.outline.length) {
-            const bytes = await result.mergedPdf.save();
-            options.totals.pdfs += result.outline.length;
-            options.totals.pages += result.mergedPdf.getPageCount();
-            if (options.direct) {
-              options.directPdf = { bytes, name: baseName + ".pdf" };
-            } else {
-              zip.file(folder + baseName + ".pdf", bytes);
-            }
-          }
-          for (const file of result.files) {
-            const isPdf = file.extension === ".pdf";
-            if (isPdf && !options.originals && !hasOffice) continue;
-            const path = fileFolder + file.name;
-            zip.file(path, file.data);
-            options.totals.files++;
-            if (hasOffice && (isPdf || getOfficeExtension(file.name))) sources.push(path);
+      async function packResourceType(zip, result, folder, baseName, fileFolder, options) {
+        const hasOffice = result.files.some(file => getOfficeExtension(file.name));
+        const hasPdf = result.files.some(file => file.extension === ".pdf");
+        const pdfName = baseName + ".pdf";
+        const pdfPath = folder + (hasOffice ? "files/" + baseName + "_pdf_sources.pdf" : pdfName);
+        if (result.outline.length) {
+          const bytes = await result.mergedPdf.save();
+          options.totals.pdfs += result.outline.length;
+          options.totals.pages += result.mergedPdf.getPageCount();
+          if (options.direct && !hasOffice) {
+            options.directPdf = { bytes, name: pdfName };
+          } else {
+            zip.file(pdfPath, bytes);
           }
         }
-        if (sources.length) {
-          const mixed = sources.some(path => getFilenameExtension(path) === ".pdf");
+
+        const sources = [];
+        for (const file of result.files) {
+          if (file.pages) {
+            if (hasOffice) sources.push({ path: pdfPath, pages: file.pages, title: file.title });
+            continue;
+          }
+          const path = fileFolder + file.name;
+          zip.file(path, file.data);
+          options.totals.files++;
+          if (hasOffice && (file.extension === ".pdf" || getOfficeExtension(file.name))) sources.push(path);
+        }
+        if (hasOffice) {
           options.groups.push({
-            output: output + (mixed ? "_combined.pdf" : "_office_merged.pdf"),
+            output: folder + baseName + (hasPdf ? "_combined.pdf" : "_office_merged.pdf"),
             files: sources,
           });
         }
@@ -1732,7 +1748,7 @@ if __name__ == '__main__':
         const zipName = downloadName + (originals ? "_originals" : direct ? "_files" : "");
         const zip = new JSZip();
         const output = {
-          originals, direct, directPdf: null, groups: [], totals: { pdfs: 0, pages: 0, files: 0 },
+          direct, directPdf: null, groups: [], totals: { pdfs: 0, pages: 0, files: 0 },
         };
         const scanFailures = [];
         const failedUnitIds = new Set();
@@ -1789,7 +1805,6 @@ if __name__ == '__main__':
             if (scanOnly) continue;
 
             const unitFolder = multiUnit ? "unit_" + unit.naming.number + "_" + unit.naming.abbreviation + "/" : "";
-            const unitResults = [];
             for (const [typeIndex, type] of types.entries()) {
               if (cancelled()) break;
               const chosen = getSelectedItems(getScannedItems(cachedUnit, type.id));
@@ -1806,11 +1821,10 @@ if __name__ == '__main__':
                   progress(unitIndex, 0.3 + 0.7 * ((typeIndex + step / count) / types.length));
                 },
               });
+              if (cancelled()) break;
               for (const failure of result.failures) downloadFailures.push({ ...failure, baseName, fileFolder });
-              unitResults.push({ result, folder, baseName, fileFolder });
+              await packResourceType(zip, result, folder, baseName, fileFolder, output);
             }
-            if (cancelled()) break;
-            await packUnit(zip, unitResults, unitFolder + getDownloadBaseName(subject, unit.naming, typesLabel), output);
           }
 
           let zipBlob = null;
