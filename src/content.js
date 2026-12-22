@@ -53,7 +53,7 @@
       if (!$("#courselistunit").length) return;
       console.log("[PESUClaw] Injecting UI");
 
-      var PESUCLAW_VERSION = "1.4.1";
+      var PESUCLAW_VERSION = "1.5.0";
       var latestReleaseUrl =
         "https://api.github.com/repos/AAK1767/PESUClaw/releases/latest";
       var repoUrl = "https://github.com/AAK1767/PESUClaw";
@@ -87,6 +87,8 @@
         { id: "7", label: "QA" },
       ];
       var selectedTypes = ["2"]; // several types can be selected at once
+      const mcqType = { id: "8", label: "MCQs" };
+      let mcqView = false;
 
       // ─── Build DOM ───
       $("#pesu-dl-helper").remove();
@@ -234,9 +236,25 @@
         )
         .append(typeBar);
 
+      const views = $('<div class="pesu-views" role="group" aria-label="Download type"></div>');
+      for (const label of ["Materials", "MCQs"]) {
+        const isMcq = label === "MCQs";
+        $('<button type="button"></button>').text(label)
+          .attr("aria-pressed", String(!isMcq))
+          .on("click", function () {
+            if (_bulkRunning || mcqView === isMcq) return;
+            mcqView = isMcq;
+            views.children().attr("aria-pressed", "false");
+            $(this).attr("aria-pressed", "true");
+            typeWrap.toggle(!mcqView);
+            recoveryArea.toggle(!mcqView && !!(scanRecovery || downloadRecovery));
+            fetchAndRender();
+          }).appendTo(views);
+      }
       container
         .append(header)
         .append(updateNotice)
+        .append(views)
         .append(typeWrap)
         .append(statusWrap)
         .append(contentArea)
@@ -490,6 +508,7 @@
       // ─── Render from cache or trigger fetch ───
       function renderOrFetch() {
         if (_bulkRunning) return;
+        if (mcqView) return fetchAndRender();
         var unitKey = getActiveUnitKey();
         var cachedUnit = cache[unitKey];
         var missing =
@@ -760,6 +779,7 @@
             if (!name) name = "Course Content " + (classes.length + 1);
             classes.push({
               id: classId,
+              classNo: ($(this).attr("onclick").slice(m[0].length).match(/^\s*,\s*['"]?(\d+)/) || [])[1],
               name: name,
               subjectId: currentSubjectId,
               unitId: currentUnitId,
@@ -1879,6 +1899,377 @@ if __name__ == '__main__':
       }
 
       // ─── Fetch & render ───
+      // Type 8 returns a quiz form, including for rows whose MCQ count is misleading.
+      async function scanMcqs(cls) {
+        const html = await $.ajax({
+          url: "/Academy/s/studentProfilePESUAdmin",
+          dataType: "text",
+          timeout: 20000,
+          data: {
+            controllerMode: 6403, actionType: 60, id: mcqType.id,
+            selectedData: cls.subjectId, unitid: cls.id,
+            coursecontentid: cls.unitId, classno: cls.classNo,
+            menuId: 653, subType: 3,
+          },
+        });
+        // Keep PESU scripts and form controls inert. Never submit a quiz.
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const root = template.content;
+        if (root.querySelector('input[type="password"]')) throw new Error("Sign in to PESU Academy");
+        root.querySelectorAll("script,style").forEach(node => node.remove());
+        const stems = root.querySelectorAll(".qstn-elem-set");
+        if (!stems.length) {
+          if (/no\s+mcqs?\s+content\s+to\s+display/i.test(root.textContent)) return [];
+          throw new Error("Unrecognized MCQ response");
+        }
+
+        function readContent(node) {
+          if (!node) throw new Error("Missing MCQ question or option");
+          if (node.querySelector("img,svg,math,canvas,table,pre,sup,sub")) {
+            // Store markup as data only. Build a safe copy at export time.
+            return { markup: node.innerHTML };
+          }
+          node.querySelectorAll("br,p,div,li,tr").forEach(el => el.after("\n"));
+          node.querySelectorAll("td,th").forEach(el => el.after("   "));
+          const text = node.textContent.replace(/\u00a0/g, " ").trim()
+            .replace(/[ \t]*\n\s*/g, "\n").replace(/\t/g, "    ");
+          if (!text) throw new Error("Empty question or option");
+          return text;
+        }
+
+        const questions = Array.from(stems, stem => {
+          const prompt = readContent(stem.querySelector(".qstn-content"));
+          const options = [];
+          const answers = [];
+          // Options are siblings of the question, in the same order as on the page.
+          for (let row = stem.nextElementSibling; row && !row.matches(".qstn-elem-set"); row = row.nextElementSibling) {
+            for (const input of row.querySelectorAll('input[type="radio"],input[type="checkbox"]')) {
+              const letter = String.fromCharCode(65 + options.length);
+              options.push(readContent(input.closest("label")));
+              if (input.value === "true") answers.push(letter);
+            }
+          }
+          if (options.length < 2) throw new Error("Incomplete MCQ options");
+          return { prompt, options, answer: answers.join(", ") || "Unavailable" };
+        });
+        return [{ id: cls.id, title: cls.name, questions }];
+      }
+
+      function renderMcqs(unitKey, cachedUnit) {
+        clearView();
+        progressWrap.hide();
+        const label = unitLabels[unitKey] || getActiveUnitText();
+        titleDiv.text(label);
+        const failures = describeScanFailures(cachedUnit, [mcqType]);
+        const topics = getScanResults(cachedUnit, mcqType.id)
+          .filter(result => !result.error).flatMap(result => result.items);
+        const questions = topics.flatMap(topic => topic.questions);
+        const missing = questions.filter(q => q.answer === "Unavailable").length;
+        const summary = [questions.length + " questions across " + topics.length + " topics"];
+        if (missing) summary.push(missing + " answers unavailable from PESU");
+        if (failures.length) {
+          summary.push("Incomplete scan. Retry failed topics before downloading.");
+          contentArea.append(failureDetails("Retry failed topics", failures, () => fetchAndRender("retry")));
+        }
+        setStatusLines(summary, failures.length ? "error" : "ok");
+        for (const topic of topics) {
+          contentArea.append($('<div class="pesu-mcq-topic"></div>')
+            .append($("<span></span>").text(topic.title))
+            .append($("<strong></strong>").text(topic.questions.length + " MCQs")));
+        }
+        if (failures.length) return;
+        if (!topics.length) {
+          showEmpty("No MCQs in this unit", "Try another unit or rescan later.");
+          return;
+        }
+        const button = makeBtn("pesu-btn-primary", "download", "Download MCQs + answer key (PDF)");
+        actionsArea.append($('<div class="pesu-btn-row"></div>').append(button)).show();
+        button.on("click", async function () {
+          if (getActiveUnitKey() !== unitKey) return fetchAndRender();
+          const subject = getCourseAbbreviation();
+          const filename = getDownloadBaseName(subject, getUnitDownloadInfo(getActiveUnitAnchor()), "MCQs");
+          button.prop("disabled", true);
+          setBtnLabel(button, "Creating PDF…");
+          try {
+            const bytes = await createMcqPdf(subject + " / " + label, topics);
+            if (button[0].isConnected && getActiveUnitKey() === unitKey) {
+              triggerDownload(new Blob([bytes], { type: "application/pdf" }), filename + ".pdf");
+              setStatusLines(summary, "ok");
+            }
+          } catch (error) {
+            if (button[0].isConnected) setStatus("PDF failed · " + error.message, "error");
+          } finally {
+            button.prop("disabled", false);
+            setBtnLabel(button, "Download MCQs + answer key (PDF)");
+          }
+        });
+      }
+
+      // SVG image mode disables scripting. Only embed self-contained images in
+      // the printable fragment, so the browser can safely read the final canvas.
+      async function decodeMcqImage(src) {
+        const image = new Image();
+        let timer;
+        try {
+          await new Promise((resolve, reject) => {
+            timer = setTimeout(reject, 20000);
+            image.onload = resolve;
+            image.onerror = reject;
+            image.src = src;
+          });
+        } catch {
+          throw new Error("Could not decode the diagram. Check your PESU session and retry.");
+        } finally {
+          clearTimeout(timer);
+          image.onload = image.onerror = null;
+        }
+        return image;
+      }
+
+      async function loadMcqImage(node) {
+        let src;
+        if (node.localName === "svg") {
+          src = "data:image/svg+xml;charset=utf-8," +
+            encodeURIComponent(new XMLSerializer().serializeToString(node));
+        } else {
+          src = node.getAttribute("data-src") || node.getAttribute("src");
+          if (!src) throw new Error("Diagram has no image source");
+          const url = new URL(src, document.baseURI);
+          if (url.protocol !== "data:") {
+            if (url.protocol !== "https:" || !/(^|\.)pesuacademy\.com$/i.test(url.hostname)) {
+              throw new Error("Diagram outside PESU Academy");
+            }
+            const response = await fetch(url, {
+              credentials: "same-origin", signal: AbortSignal.timeout(20000),
+            });
+            if (!response.ok) throw new Error("Diagram request failed (HTTP " + response.status + ")");
+            const blob = await response.blob();
+            src = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+          }
+        }
+        const image = await decodeMcqImage(src);
+        const requested = node.style.width || node.getAttribute("width");
+        if (/^\d+(px|%)?$/.test(requested)) {
+          image.style.width = /^\d+$/.test(requested) ? requested + "px" : requested;
+        }
+        image.style.maxWidth = "100%";
+        image.style.height = "auto";
+        image.style.verticalAlign = "middle";
+        return image;
+      }
+
+      async function renderMcqBlock(markup, width, bold) {
+        const template = document.createElement("template");
+        template.innerHTML = markup;
+        // Never attach server HTML to the page. Copy only layout elements,
+        // MathML and numeric table spans. Ignore event handlers and page CSS.
+        const tags = new Set("p div span br b strong i em u sup sub pre code ol ul li table tbody thead tfoot tr td th".split(" "));
+        const mathTags = new Set("math mrow mi mn mo mtext mspace ms mfrac msqrt mroot mstyle mpadded mphantom msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd semantics".split(" "));
+        async function copyChildren(source, parent) {
+          for (const child of source.childNodes) {
+            if (child.nodeType === Node.TEXT_NODE) {
+              parent.append(child.data);
+              continue;
+            }
+            if (child.nodeType !== Node.ELEMENT_NODE) continue;
+            const tag = child.localName;
+            if (["script", "style", "input", "annotation", "annotation-xml"].includes(tag)) continue;
+            if (tag === "img" || tag === "svg") {
+              parent.append(await loadMcqImage(child));
+              continue;
+            }
+            if (tag === "canvas" && !child.querySelector("img,svg")) {
+              throw new Error("Interactive canvas has no printable image");
+            }
+            const math = mathTags.has(tag);
+            if (!math && !tags.has(tag)) {
+              await copyChildren(child, parent);
+              continue;
+            }
+            const el = math ? document.createElementNS("http://www.w3.org/1998/Math/MathML", tag)
+              : document.createElement(tag);
+            if (tag === "td" || tag === "th") {
+              el.colSpan = child.colSpan;
+              el.rowSpan = child.rowSpan;
+              el.style.cssText = "padding:3px 6px;border:1px solid #8294a1";
+            }
+            if (tag === "table") el.style.cssText = "border-collapse:collapse;max-width:100%";
+            if (tag === "pre") el.style.whiteSpace = "pre-wrap";
+            if (tag === "p" || tag === "pre") el.style.margin = "2px 0";
+            if (tag === "math" && child.getAttribute("display") === "block") el.setAttribute("display", "block");
+            await copyChildren(child, el);
+            parent.append(el);
+          }
+        }
+
+        const block = document.createElement("div");
+        block.style.cssText = "all:initial;display:block;overflow-wrap:anywhere;color:#142945;" +
+          "font:15px/1.35 Arial,sans-serif;padding:3px;width:" + Math.floor(width / 0.75 - 6) + "px";
+        if (bold) block.style.fontWeight = "bold";
+        await copyChildren(template.content, block);
+        const host = document.createElement("div");
+        host.style.cssText = "position:fixed;left:-10000px;top:0;pointer-events:none";
+        host.attachShadow({ mode: "closed" }).append(block);
+        document.body.append(host);
+        let w, h;
+        try {
+          w = block.scrollWidth;
+          h = block.scrollHeight;
+        } finally {
+          host.remove();
+        }
+        if (!w || h <= 6) throw new Error("Empty diagram or formula");
+        const scale = Math.min(3, 3000 / w, 4000 / h);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(w * scale);
+        canvas.height = Math.ceil(h * scale);
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width +
+          '" height="' + canvas.height + '" viewBox="0 0 ' + w + ' ' + h +
+          '"><foreignObject width="100%" height="100%">' +
+          new XMLSerializer().serializeToString(block) + '</foreignObject></svg>';
+        const image = await decodeMcqImage("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        const ratio = Math.min(width / w, 640 / h);
+        return { png: canvas.toDataURL(), width: w * ratio, height: h * ratio };
+      }
+
+      async function createMcqPdf(title, topics) {
+        const pdf = await PDFLib.PDFDocument.create();
+        pdf.setTitle(title + " - MCQs and answer key");
+        const regular = await pdf.embedFont(PDFLib.StandardFonts.Helvetica);
+        const bold = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold);
+        const ink = PDFLib.rgb(0.08, 0.16, 0.27);
+        const teal = PDFLib.rgb(0, 0.4, 0.4);
+        const margin = 42;
+        const width = 595 - 2 * margin;
+        let page, y;
+
+        // Standard PDF fonts lack many mathematical symbols. Rasterize just
+        // those lines with the browser's fonts, keeping other text searchable.
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        const supported = new Set(regular.getCharacterSet());
+        const canEncode = text => Array.from(text).every(c => supported.has(c.codePointAt(0)));
+        function measure(text, font, size) {
+          if (canEncode(text)) return font.widthOfTextAtSize(text, size);
+          ctx.font = size + "px sans-serif";
+          return ctx.measureText(text).width;
+        }
+
+        function lines(text, indent = 0, font = regular, size = 11) {
+          const result = [];
+          const fits = value => measure(value, font, size) <= width - indent;
+          for (const paragraph of text.split("\n")) {
+            let line = "";
+            for (const word of paragraph.split(/(\s+)/)) {
+              if (!fits(line + word)) {
+                if (line.trim()) result.push(line.trimEnd());
+                line = "";
+                if (!word.trim()) continue;
+              }
+              if (fits(word)) line += word;
+              else for (const c of word) {
+                if (!fits(line + c)) {
+                  result.push(line);
+                  line = "";
+                }
+                line += c;
+              }
+            }
+            if (line.trim()) result.push(line.trimEnd());
+          }
+          return result.map(text => ({ text, indent, font, size, height: size + 4 }));
+        }
+
+        async function contentRows(prefix, content, indent, font) {
+          if (typeof content === "string") return lines(prefix + " " + content, indent, font);
+          const offset = font.widthOfTextAtSize(prefix, 11) + 5;
+          const block = await renderMcqBlock(content.markup, width - indent - offset, font === bold);
+          return [{
+            text: prefix, indent, font, size: 11, offset, block,
+            height: Math.max(15, block.height + 5),
+          }];
+        }
+
+        function newPage() {
+          page = pdf.addPage([595, 842]);
+          y = 793;
+          page.drawText("PESUClaw   /   MCQs                                      " + pdf.getPageCount(), {
+            x: margin, y: 24, size: 9, font: regular, color: teal,
+          });
+        }
+
+        async function draw(rows) {
+          for (const { text, indent, font, size, height, block, offset } of rows) {
+            if (y - height < 33) newPage();
+            const x = margin + indent;
+            if (block) {
+              const image = await pdf.embedPng(block.png);
+              page.drawImage(image, {
+                x: x + offset, y: y + 10 - block.height, width: block.width, height: block.height,
+              });
+            }
+            if (canEncode(text)) {
+              page.drawText(text, { x, y, font, size, color: font === bold ? teal : ink });
+            } else {
+              canvas.width = Math.ceil((width - indent) * 3);
+              canvas.height = (size + 5) * 3;
+              ctx.scale(3, 3);
+              ctx.font = size + "px sans-serif";
+              ctx.fillStyle = "#142945";
+              ctx.fillText(text, 0, size + 1, width - indent);
+              const image = await pdf.embedPng(canvas.toDataURL());
+              page.drawImage(image, { x, y: y - 4, width: width - indent, height: size + 5 });
+            }
+            y -= height;
+          }
+        }
+
+        let number = 0;
+        const key = [];
+        for (const topic of topics) {
+          newPage();
+          await draw(lines(title, 0, bold, 10));
+          await draw(lines(topic.title, 0, bold, 16));
+          y -= 10;
+          const entries = [];
+          for (const question of topic.questions) {
+            entries.push(++number + ". " + question.answer);
+            try {
+              const rows = await contentRows("Q" + number + ".", question.prompt, 0, bold);
+              for (const [index, option] of question.options.entries()) {
+                rows.push(...await contentRows(String.fromCharCode(65 + index) + ".", option, 18, regular));
+              }
+              const height = rows.reduce((total, row) => total + row.height, 0);
+              if (height <= 760 && y - height < 33) newPage();
+              await draw(rows);
+            } catch (error) {
+              throw new Error(topic.title + " · Q" + number + " · " + error.message);
+            }
+            y -= 13;
+          }
+          key.push({ title: topic.title, entries });
+        }
+        newPage();
+        await draw(lines("Answer key", 0, bold, 18));
+        await draw(lines(title));
+        for (const group of key) {
+          if (y < 105) newPage();
+          y -= 14;
+          await draw(lines(group.title, 0, bold, 13));
+          for (let i = 0; i < group.entries.length; i += 5) {
+            await draw(lines(group.entries.slice(i, i + 5).join("          ")));
+          }
+        }
+        return pdf.save();
+      }
+
       function getResourceKey(item) {
         return (item.isSlideUrl ? "u:" : "d:") + item.id;
       }
@@ -1886,6 +2277,7 @@ if __name__ == '__main__':
       // Scans one class row for downloadable resources of one type.
       // Returns a de-duplicated array of items; throws if the request fails.
       async function scanClassForType(subjectid, cls, typeId, typeLabel) {
+        if (typeId === mcqType.id) return scanMcqs(cls);
         var found = [];
         var response = await $.get("/Academy/s/studentProfilePESUAdmin", {
           url: "studentProfilePESUAdmin",
@@ -2095,14 +2487,15 @@ if __name__ == '__main__':
         const unitKey = getActiveUnitKey();
         const cachedUnit = cache[unitKey] || (cache[unitKey] = {});
         const retry = mode === "retry";
-        const types = getSelectedTypeObjs().filter(type => {
+        const types = (mcqView ? [mcqType] : getSelectedTypeObjs()).filter(type => {
           if (retry) return getScanResults(cachedUnit, type.id).some(result => result.error);
           return mode === true || !cachedUnit[type.id];
         });
         if (!types.length) {
           _fetching = false;
           refetchBtn.prop("disabled", false);
-          renderItems(unitKey, cachedUnit, true);
+          if (mcqView) renderMcqs(unitKey, cachedUnit);
+          else renderItems(unitKey, cachedUnit, true);
           return;
         }
 
@@ -2134,7 +2527,10 @@ if __name__ == '__main__':
               statusDiv.text("Scanning " + type.label + " " + step + "/" + count + " · " + cls.name);
             },
           });
-          if (completed && !cancelled()) renderItems(unitKey, cachedUnit, false);
+          if (completed && !cancelled()) {
+            if (mcqView) renderMcqs(unitKey, cachedUnit);
+            else renderItems(unitKey, cachedUnit, false);
+          }
         } catch (error) {
           if (cancelled()) return;
           console.error("[PESUClaw] Scan failed:", error);

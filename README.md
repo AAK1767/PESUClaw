@@ -5,6 +5,9 @@ A browser extension for **Chrome** and **Firefox** that adds bulk downloading of
 ## Features
 
 ### Picking what to download
+- **MCQs tab** — select a unit, open PESUClaw and choose MCQs. Download all available topics in one PDF with PESU's answer key at the end. Empty topics are skipped. Retry failed topics before exporting.
+  - Questions and choices can include embedded images, PESU-hosted diagrams, inline SVG, MathML, tables and formatted code. The browser renders these blocks as images. Plain text stays searchable.
+  - If a diagram fails to load, the exporter reports the topic and question number. Check your session and retry. External image hosts and interactive canvases without a static image are unsupported.
 - **PESUClaw tab** — appears alongside your course unit tabs and inherits PESU's own tab styling, so it stays readable on light and dark pages
 - **Multiple resource types at once** — toggle Slides, Notes, Assignments, QB, and QA together; each gets its own collapsible card
 - **Choose your files** — every file has a checkbox, with **All / None** per card, so you only download what you tick
@@ -86,7 +89,7 @@ Download the newest release zip and replace your unzipped folder's contents, the
 1. Log in to [PESU Academy](https://www.pesuacademy.com/Academy/)
 2. Navigate to **My Courses → [Your Subject] → Course Units**
 3. Click the **PESUClaw** tab at the end of the unit tabs
-4. Pick one or more resources: **Slides**, **Notes**, **Assignments**, **QB**, or **QA**
+4. For a practice PDF, choose **MCQs** and click **Download MCQs + answer key (PDF)**. For course files, choose **Materials** and select **Slides**, **Notes**, **Assignments**, **QB**, or **QA**.
 5. Tick the files you want (all are ticked by default) and use the filter if the list is long
 6. Choose **Merge PDFs** or **Originals ZIP**, then click **Download** for the current unit or **All units** for the course.
 
@@ -157,6 +160,7 @@ All file processing happens in your browser.
 | Assignments | 5 | Assignment documents |
 | QB | 6 | Question bank files |
 | QA | 7 | Question & answer documents |
+| MCQs | 8 | Current unit's questions and answer key in one PDF |
 
 ## Project structure
 

@@ -5,6 +5,14 @@ All notable changes to PESUClaw will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-22
+
+### Added
+
+- Export the current unit's MCQs and PESU answer key in one PDF from the new MCQs tab.
+- See question counts by topic, skip empty topics automatically and retry failed scans.
+- Include embedded images, PESU-hosted diagrams, inline SVG, MathML, tables and formatted code in questions and answer choices.
+
 ## [1.4.1] - 2026-12-04
 
 ### Fixed

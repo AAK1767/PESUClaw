@@ -225,6 +225,39 @@
 }
 
 /* ─── Resource chips ─── */
+#pesu-dl-helper .pesu-views {
+  display: flex;
+  margin: 0 14px 12px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+#pesu-dl-helper .pesu-views button {
+  flex: 1;
+  padding: 8px;
+  color: var(--pc-muted);
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+}
+
+#pesu-dl-helper .pesu-views button[aria-pressed="true"] {
+  color: var(--pc-accent);
+  border-color: currentColor;
+}
+
+#pesu-dl-helper .pesu-mcq-topic {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--pc-border);
+  overflow-wrap: anywhere;
+}
+
+#pesu-dl-helper .pesu-mcq-topic strong {
+  color: var(--pc-accent);
+  white-space: nowrap;
+}
+
 #pesu-dl-helper .pesu-types {
   padding: 0 14px 10px;
   flex: 0 0 auto;
