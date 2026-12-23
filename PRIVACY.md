@@ -18,6 +18,8 @@ Microsoft Edge Add-ons and Firefox Add-ons builds rely on the browser for update
 
 For manual GitHub installations only, the browser periodically requests public release metadata from GitHub and, if necessary, jsDelivr. Those services receive normal network information such as your IP address. The extension omits credentials, referrers and course data from these requests. It stores release version, download URL, timestamps and retry information in local extension storage. Removing the extension clears that storage.
 
+The optional Windows updater checks the same public release metadata and downloads the Chrome and Brave ZIP from GitHub. It uses your chosen installation path locally to replace the extension files. It sends no course or browser data.
+
 ## Contact
 
 For questions or corrections, use [PESUClaw Issues](https://github.com/AAK1767/PESUClaw/issues). Do not post credentials or personal course data in a public issue. Changes to this policy will be published here.

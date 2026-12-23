@@ -65,6 +65,12 @@ Firefox removes temporary add-ons when it closes. Repeat step 2 after restarting
 
 ### Updating a manual Chrome or Brave install
 
+**Windows** · Double-click **Update PESUClaw.cmd** in your extracted PESUClaw folder and confirm the update. The helper downloads, verifies and replaces the files in that folder. Open `chrome://extensions` or `brave://extensions`, click **Reload** on the PESUClaw card, then refresh PESU Academy.
+
+If your existing folder has no updater, download and extract the latest ZIP. Double-click the helper in that new folder, choose **Yes**, then select your original PESUClaw folder. For future updates, run the helper from the original folder.
+
+**macOS and Linux**
+
 1. Open the [latest release](https://github.com/AAK1767/PESUClaw/releases/latest) and download the single Chrome or Brave ZIP.
 2. Copy the extracted files into your existing PESUClaw folder and choose **Replace** when prompted. Keep `manifest.json` at the same location.
 3. Open `chrome://extensions` or `brave://extensions`, click the **Reload** icon on the PESUClaw card, then refresh PESU Academy.

@@ -53,7 +53,7 @@
       if (!$("#courselistunit").length) return;
       console.log("[PESUClaw] Injecting UI");
 
-      var PESUCLAW_VERSION = "1.6.1";
+      var PESUCLAW_VERSION = "1.6.2";
       var repoUrl = "https://github.com/AAK1767/PESUClaw";
       var releasePageUrl = repoUrl + "/releases/latest";
       // ─── State (per injection) ───

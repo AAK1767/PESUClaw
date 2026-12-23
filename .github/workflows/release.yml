@@ -57,7 +57,9 @@ jobs:
             2. Paste `chrome://extensions` or `brave://extensions` into the address bar and enable **Developer mode**.
             3. Click **Load unpacked**, select the folder containing `manifest.json`, then refresh PESU Academy.
 
-            To update, copy the newly extracted files into the same folder, choose **Replace**, then click **Reload** on the PESUClaw extension card.
+            On Windows, double-click **Update PESUClaw.cmd** inside the folder and confirm the update. Then click **Reload** on the PESUClaw extension card. If you’re upgrading an older install, run the helper from the newly extracted ZIP and choose the folder you originally loaded.
+
+            On macOS or Linux, copy the newly extracted files into the same folder, choose **Replace**, then click **Reload** on the PESUClaw extension card.
 
             **Firefox** · Extract the Firefox ZIP and load `manifest.json` under `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Temporary installations expire on restart.
 
@@ -73,7 +75,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest.json"
           test "$(jq -r .tag_name "$RUNNER_TEMP/latest.json")" = "$TAG" || exit 0
           mkdir "$RUNNER_TEMP/feed"
-          jq '{tag_name,draft,prerelease,assets:[.assets[]|{name,state,size,browser_download_url}]}' "$RUNNER_TEMP/latest.json" > "$RUNNER_TEMP/feed/update.json"
+          jq '{tag_name,draft,prerelease,assets:[.assets[]|{name,state,size,browser_download_url,digest}]}' "$RUNNER_TEMP/latest.json" > "$RUNNER_TEMP/feed/update.json"
           for target in Chrome Firefox; do
             jq -e --arg file "PESUClaw-$target-$TAG.zip" 'any(.assets[]; .name==$file and .state=="uploaded" and .size>0)' "$RUNNER_TEMP/feed/update.json"
           done

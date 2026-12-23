@@ -10,6 +10,7 @@ const files = ["content.js","popup.html","popup.js","panel.css","lib/jszip.min.j
   ...["16","32","48","64","128"].map(size=>"icons/icon"+size+".png")];
 const read = path => path.endsWith(".png") ? fs.readFileSync(path) :
   fs.readFileSync(path,"utf8").replace(/\r\n/g,"\n");
+const updaterFiles = ["Update PESUClaw.cmd", "Update-PESUClaw.ps1"];
 const json = value => JSON.stringify(value,null,2) + "\n";
 async function zip(name, entries) {
   const archive = new JSZip();
@@ -20,7 +21,7 @@ async function zip(name, entries) {
 }
 const source = ["demo/index.html","demo/jquery.min.js","demo/jquery-LICENSE.txt","scripts/build.mjs","LICENSE","PRIVACY.md","docs/REVIEW.md","platforms/chrome/rules.json",
   "platforms/chrome/manifest.json","platforms/firefox/manifest.json",...files.map(f=>"src/"+f),
-  "src/updates.js","src/update-panel.js"];
+  "src/updates.js","src/update-panel.js",...updaterFiles.map(file=>"scripts/"+file)];
 for (const browser of ["chrome","firefox"]) {
   if (target !== "all" && browser !== target) continue;
   const manifest = JSON.parse(read("platforms/"+browser+"/manifest.json"));
@@ -40,6 +41,11 @@ for (const browser of ["chrome","firefox"]) {
       config.content_scripts.push({matches:config.content_scripts[0].matches,js:["update-panel.js"]});
       entries["updates.js"] = read("src/updates.js");
       entries["update-panel.js"] = read("src/update-panel.js");
+      if (browser === "chrome") {
+        for (const file of updaterFiles) {
+          entries[file] = read("scripts/"+file).replace(/\n/g,"\r\n");
+        }
+      }
     }
     entries["manifest.json"] = json(config);
     if (fs.existsSync(folder) && fs.lstatSync(folder).isSymbolicLink()) throw Error("Unexpected link: "+folder);

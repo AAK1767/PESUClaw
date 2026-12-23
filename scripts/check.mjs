@@ -19,6 +19,9 @@ for(const target of ["edge","firefox-store","chrome","firefox"]) {
   assert.equal(!!manifest.background,!store);
   assert.equal(!!archive.file("updates.js"),!store);
   assert.equal(!!archive.file("update-panel.js"),!store);
+  for (const file of ["Update PESUClaw.cmd", "Update-PESUClaw.ps1"]) {
+    assert.equal(!!archive.file(file), target === "chrome");
+  }
   assert.equal(manifest.permissions.includes("alarms"),!store);
   assert.equal(manifest.permissions.includes("storage"),!store);
   assert.equal(manifest.host_permissions.length,2);
