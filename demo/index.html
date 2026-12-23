@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PESUClaw • Offline course demo</title>
+<link rel="stylesheet" href="../src/panel.css">
+<style>
+body{margin:0;background:#f1f5fa;color:#20334d;font:16px/1.5 system-ui}
+main{max-width:700px;margin:10vh 0 0 6vw}main header{font-size:13px;font-weight:700;letter-spacing:2px;color:#12648a}
+main h1{font-size:38px;letter-spacing:-1px;line-height:1.2;margin:20px 0 30px}
+main ul{display:flex;gap:30px;list-style:none;margin:0;padding:0;border-bottom:1px solid #cbd8e7}
+main a{display:block;padding:10px 0;font-weight:600;text-decoration:none;color:#136496}
+main li.active{border-bottom:3px solid #159dd4}
+main table{background:white;width:100%;border-radius:12px;border-spacing:0;margin-top:26px;text-align:left;box-shadow:0 3px 15px #21314f0a}
+main td,main th{padding:18px 16px;border-bottom:1px solid #edf2f7}
+main th{font-size:14px;color:#516782}main p{color:#526985;font-size:15px}
+</style></head>
+<body><main><header>OFFLINE DEMO &nbsp; / &nbsp; SAMPLE COURSE</header>
+<h1 class="course-title">Data Structures and Algorithms</h1>
+<ul id="courselistunit"><li class="active"><a onclick="handleclassUnit('123')" href="#unit">Unit 1 · Linear Structures</a></li></ul>
+<div id="CourseContentId"><table><thead><tr><th>Topic</th><th>Slides</th><th>Notes</th><th>MCQs</th></tr></thead><tbody></tbody></table></div>
+<p>Select PESUClaw above to download sample files or create a practice PDF.<br>This demo uses fictional materials and runs without a university account.</p></main>
+<script src="jquery.min.js"></script>
+<script src="../src/lib/pdf-lib.min.js"></script><script src="../src/lib/jszip.min.js"></script>
+<script>
+const subjects = ["Linked lists", "Stacks and queues", "Revision"];
+const questions = [
+  ["What does the last node of a linear singly linked list point to?",["The first node","Null","Itself","The previous node"],1],
+  ["Which structure follows last in, first out?",["Queue","Graph","Stack","Set"],2],
+];
+function handleclassUnit() {}
+function handleclasscoursecontentunit() {}
+subjects.forEach((name,i)=>{
+  const row = document.querySelector("tbody").insertRow();
+  row.insertCell().textContent = name;
+  for(const id of [2,3,8]){
+    const cell = row.insertCell();
+    cell.setAttribute("onclick","handleclasscoursecontentunit('"+i+"','42','123','"+(i+1)+"',"+id+",event)");
+    cell.textContent = id===8 && i===2 ? "–" : "1";
+  }
+});
+$.get = async (_,params) => {
+  const kind = {2:"Slides",3:"Notes",5:"Assignment",6:"Question bank",7:"Answers"}[params.id];
+  return '<a onclick="downloadcoursedoc(\''+params.id+params.unitid+'\')">'+subjects[params.unitid]+' – '+kind+'.pdf</a>';
+};
+$.ajax = async ({data})=>{
+  const q = questions[data.unitid];
+  if(!q) return "No MCQs Content to Display";
+  return '<div class="qstn-elem-set"><div class="qstn-content">'+q[0]+'</div></div>'+
+    q[1].map((s,i)=>'<div><label><input type="radio" value="'+(i===q[2])+'">'+s+'</label></div>').join("");
+};
+window.fetch = async url=>{
+  if(!String(url).startsWith("/Academy/s/referenceMeterials/")) throw Error("Offline sample only");
+  const doc = await PDFLib.PDFDocument.create();
+  const page = doc.addPage([595,842]);
+  page.drawText("Sample course / "+subjects[String(url).slice(-1)],{x:50,y:740,size:20});
+  return new Response(await doc.save(),{headers:{"Content-Type":"application/pdf"}});
+};
+</script>
+<script src="../src/content.js"></script></body></html>

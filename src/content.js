@@ -53,20 +53,9 @@
       if (!$("#courselistunit").length) return;
       console.log("[PESUClaw] Injecting UI");
 
-      var PESUCLAW_VERSION = "1.5.0";
-      var latestReleaseUrl =
-        "https://api.github.com/repos/AAK1767/PESUClaw/releases/latest";
+      var PESUCLAW_VERSION = "1.6.0";
       var repoUrl = "https://github.com/AAK1767/PESUClaw";
       var releasePageUrl = repoUrl + "/releases/latest";
-      // Fallback that avoids GitHub API rate limits (tags only, CORS-enabled)
-      var jsdelivrTagsUrls = [
-        "https://data.jsdelivr.com/v1/packages/gh/AAK1767/PESUClaw",
-        "https://data.jsdelivr.com/v1/package/gh/AAK1767/PESUClaw",
-      ];
-      var updateCacheKey = "pesuclaw.latestRelease";
-      var updateCacheTtl = 6 * 60 * 60 * 1000;
-      var updateFailureTtl = 30 * 60 * 1000;
-
       // ─── State (per injection) ───
       var _fetching = false;
       var _lastRenderedTab = "";
@@ -153,7 +142,7 @@
       const recoveryArea = $('<div class="pesu-recovery"></div>').hide();
 
       // Footer: version, links, update state
-      const footerStatus = $('<span id="pesu-foot-status"></span>');
+      const footerStatus = $('<span id="pesu-foot-status">Browser updates</span>');
       const footer = $('<div class="pesu-dl-footer"></div>')
         .append($("<span></span>").text("PESUClaw v" + PESUCLAW_VERSION))
         .append(
@@ -333,177 +322,6 @@
         contentArea.empty().append(box);
       }
       var _refreshSummary = function () {};
-
-      function compareVersions(left, right) {
-        var leftParts = String(left)
-          .replace(/^v/i, "")
-          .split(".")
-          .map(function (part) {
-            return parseInt(part, 10) || 0;
-          });
-        var rightParts = String(right)
-          .replace(/^v/i, "")
-          .split(".")
-          .map(function (part) {
-            return parseInt(part, 10) || 0;
-          });
-        var length = Math.max(leftParts.length, rightParts.length);
-        for (var index = 0; index < length; index++) {
-          if ((leftParts[index] || 0) > (rightParts[index] || 0)) return 1;
-          if ((leftParts[index] || 0) < (rightParts[index] || 0)) return -1;
-        }
-        return 0;
-      }
-
-      function fetchJson(url, timeoutMs) {
-        var controller = new AbortController();
-        var timer = setTimeout(function () {
-          controller.abort();
-        }, timeoutMs || 8000);
-        // No custom headers on purpose: keeps it a simple CORS request.
-        return fetch(url, { signal: controller.signal, cache: "no-store" })
-          .then(function (response) {
-            if (!response.ok) {
-              throw new Error(url + " responded with " + response.status);
-            }
-            return response.json();
-          })
-          .finally(function () {
-            clearTimeout(timer);
-          });
-      }
-
-      async function fetchLatestRelease() {
-        var errors = [];
-
-        // 1) GitHub releases API
-        try {
-          var release = await fetchJson(latestReleaseUrl);
-          if (release && (release.tag_name || release.name)) return release;
-          errors.push("GitHub API returned no release");
-        } catch (e) {
-          errors.push(String(e && e.message ? e.message : e));
-        }
-
-        // 2) jsDelivr tag list (no GitHub rate limit)
-        for (var i = 0; i < jsdelivrTagsUrls.length; i++) {
-          try {
-            var data = await fetchJson(jsdelivrTagsUrls[i]);
-            var versions = (data && data.versions ? data.versions : [])
-              .map(function (v) {
-                return String(v && v.version ? v.version : v);
-              })
-              .filter(function (v) {
-                return /^v?\d+(\.\d+)*$/.test(v);
-              });
-            if (versions.length) {
-              versions.sort(compareVersions);
-              var newest = versions[versions.length - 1];
-              return {
-                tag_name: newest,
-                html_url: repoUrl + "/releases/tag/" + newest,
-              };
-            }
-            errors.push("jsDelivr returned no tags");
-          } catch (e2) {
-            errors.push(String(e2 && e2.message ? e2.message : e2));
-          }
-        }
-
-        throw new Error(errors.join(" | "));
-      }
-
-      function setUpdateCheckFailed(message) {
-        footerStatus
-          .text("Update check unavailable")
-          .attr({ title: message || "", "data-kind": "warn" });
-      }
-
-      async function checkForUpdate() {
-        try {
-          var cachedUpdate = null;
-          try {
-            cachedUpdate = JSON.parse(
-              localStorage.getItem(updateCacheKey) || "null",
-            );
-          } catch (e) {
-            console.warn("[PESUClaw] Could not read update cache:", e);
-          }
-          if (cachedUpdate && cachedUpdate.checkedAt) {
-            var age = Date.now() - cachedUpdate.checkedAt;
-            if (cachedUpdate.release && age < updateCacheTtl) {
-              showUpdateIfAvailable(cachedUpdate.release);
-              return;
-            }
-            if (cachedUpdate.failed && age < updateFailureTtl) {
-              setUpdateCheckFailed(cachedUpdate.message);
-              return;
-            }
-          }
-
-          var release = await fetchLatestRelease();
-          try {
-            localStorage.setItem(
-              updateCacheKey,
-              JSON.stringify({ checkedAt: Date.now(), release: release }),
-            );
-          } catch (e) {
-            console.warn("[PESUClaw] Could not save update cache:", e);
-          }
-          showUpdateIfAvailable(release);
-        } catch (error) {
-          console.warn("[PESUClaw] Update check failed:", error);
-          setUpdateCheckFailed(String(error && error.message ? error.message : error));
-          try {
-            localStorage.setItem(
-              updateCacheKey,
-              JSON.stringify({
-                checkedAt: Date.now(),
-                failed: true,
-                message: String(error && error.message ? error.message : error),
-              }),
-            );
-          } catch (e) {}
-        }
-      }
-
-      function showUpdateIfAvailable(release) {
-        var latestVersion = String(
-          release.tag_name || release.name || "",
-        ).replace(/^v/i, "");
-        if (!latestVersion) return;
-        if (compareVersions(latestVersion, PESUCLAW_VERSION) <= 0) {
-          footerStatus.text("Up to date").attr({ title: "", "data-kind": "ok" });
-          return;
-        }
-          footerStatus
-            .text("Update available")
-            .attr({ title: "", "data-kind": "warn" });
-          updateNotice
-            .empty()
-            .append(
-              $("<strong>").text(
-                "New PESUClaw release v" + latestVersion + " available. ",
-              ),
-            )
-            .append(
-              $("<span>").text(
-                "Download and install it to update the extension. ",
-              ),
-            )
-            .append(
-              $("<a>")
-                .attr({
-                  href: release.html_url || releasePageUrl,
-                  target: "_blank",
-                  rel: "noreferrer",
-                })
-                .text("Download update"),
-            )
-            .show();
-      }
-
-      checkForUpdate();
 
       // ─── Render from cache or trigger fetch ───
       function renderOrFetch() {
@@ -1976,7 +1794,7 @@ if __name__ == '__main__':
         for (const topic of topics) {
           contentArea.append($('<div class="pesu-mcq-topic"></div>')
             .append($("<span></span>").text(topic.title))
-            .append($("<strong></strong>").text(topic.questions.length + " MCQs")));
+            .append($("<strong></strong>").text(topic.questions.length + (topic.questions.length === 1 ? " MCQ" : " MCQs"))));
         }
         if (failures.length) return;
         if (!topics.length) {
@@ -2289,14 +2107,15 @@ if __name__ == '__main__':
         });
         if (response == null) return found;
         if (typeof response === "string") {
-          var $html = $("<div>").html(response);
+          const template = document.createElement("template");
+          template.innerHTML = response;
+          const $html = $(template.content);
           if ($html.find('input[type="password"]').length) throw new Error("PESU Academy sign-in required");
           // Preserve the page order even when different patterns discover adjacent files.
           const sourceOrder = new Map();
           $html.find("[onclick], a[href], source[src], video[src], iframe[src]").each(function (index) {
             sourceOrder.set(this, index);
           });
-          var itemsBefore = found.length;
           // Pattern 1: onclick with downloadcoursedoc('id')
           $html
             .find('[onclick*="downloadcoursedoc"]')
@@ -2432,39 +2251,6 @@ if __name__ == '__main__':
               });
             }
           });
-          var itemsFound = found.length - itemsBefore;
-          if (itemsFound > 0) {
-            console.log(
-              "[PESUClaw] Found " +
-                itemsFound +
-                " items for " +
-                typeLabel +
-                " class=" +
-                cls.name +
-                " (classId=" +
-                cls.id +
-                "). IDs: " +
-                found
-                  .slice(itemsBefore)
-                  .map(function (it) {
-                    return it.id;
-                  })
-                  .join(", "),
-            );
-          } else if (response.length > 100) {
-            console.log(
-              "[PESUClaw] DEBUG: No items for " +
-                typeLabel +
-                " class=" +
-                cls.name +
-                " (classId=" +
-                cls.id +
-                "). Response length=" +
-                response.length +
-                ". First 2000 chars:",
-              response.substring(0, 2000),
-            );
-          }
         } else {
           throw new Error("Unexpected scan response from PESU Academy");
         }

@@ -5,6 +5,18 @@ All notable changes to PESUClaw will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-23
+
+### Added
+
+- Separate Microsoft Edge and Firefox store packages, a privacy policy and an offline reviewer demo.
+- Scheduled update checks for manual installations with verified release assets, fallback mirrors, retry backoff and a Check now button.
+
+### Changed
+
+- Use Manifest V3 on Firefox and restrict file response rules to Academy requests.
+- Use a reproducible Node.js build for all four packages.
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

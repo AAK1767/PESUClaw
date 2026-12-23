@@ -1,21 +1,19 @@
 {
   "manifest_version": 3,
   "name": "PESUClaw",
-  "version": "1.5.0",
-  "description": "Download slides, notes, assignments, QA, and QB from PESU Academy — merge PDFs, zip files, one click.",
+  "version": "1.6.0",
+  "description": "Download PESU Academy course files, merge PDFs and export unit MCQs with answer keys.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "permissions": [
-    "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "https://www.pesuacademy.com/*",
-    "https://files.pesuacademy.com/*",
-    "https://api.github.com/*"
+    "https://files.pesuacademy.com/*"
   ],
   "declarative_net_request": {
     "rule_resources": [
@@ -28,9 +26,17 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.pesuacademy.com/Academy/*"],
-      "js": ["lib/pdf-lib.min.js", "lib/jszip.min.js", "content.js"],
-      "css": ["panel.css"],
+      "matches": [
+        "https://www.pesuacademy.com/Academy/*"
+      ],
+      "js": [
+        "lib/pdf-lib.min.js",
+        "lib/jszip.min.js",
+        "content.js"
+      ],
+      "css": [
+        "panel.css"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     }
@@ -43,11 +49,5 @@
     },
     "default_popup": "popup.html"
   },
-  "homepage_url": "https://github.com/AAK1767/PESUClaw/releases/latest",
-  "web_accessible_resources": [
-    {
-      "resources": ["lib/*"],
-      "matches": ["https://www.pesuacademy.com/*"]
-    }
-  ]
+  "homepage_url": "https://github.com/AAK1767/PESUClaw"
 }

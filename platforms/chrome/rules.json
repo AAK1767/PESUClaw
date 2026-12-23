@@ -5,13 +5,21 @@
     "action": {
       "type": "modifyHeaders",
       "responseHeaders": [
-        { "header": "Access-Control-Allow-Origin", "operation": "set", "value": "*" },
-        { "header": "Access-Control-Allow-Methods", "operation": "set", "value": "GET, OPTIONS" }
+        {
+          "header": "Access-Control-Allow-Origin",
+          "operation": "set",
+          "value": "https://www.pesuacademy.com"
+        }
       ]
     },
     "condition": {
-      "urlFilter": "||files.pesuacademy.com/*",
-      "resourceTypes": ["xmlhttprequest"]
+      "urlFilter": "|https://files.pesuacademy.com/",
+      "resourceTypes": [
+        "xmlhttprequest"
+      ],
+      "initiatorDomains": [
+        "www.pesuacademy.com"
+      ]
     }
   }
 ]

@@ -35,9 +35,8 @@ A browser extension for **Chrome** and **Firefox** that adds bulk downloading of
 - **Dark panel, always** — the panel and toolbar popup use a consistent dark theme regardless of PESU's own theme
 - **Clear states** — loading skeletons, a progress bar with Cancel during long runs, per-file result chips (for example "2 pg merged", "zipped .pptx"), plus empty and error views with a **Try again** button
 - **Keyboard friendly** — `Esc` closes the panel; controls have visible focus states
-- **GitHub update check** — the panel footer and toolbar popup check the latest GitHub release and link to the download when a newer version is available. If GitHub's API is rate-limited, the check falls back to the public tag list on jsDelivr
-- **Cached update checks** — results are cached for six hours; failed checks back off for 30 minutes
-- **Release links** — the panel footer and popup link straight to the latest releases and the GitHub repo
+- **Manual installs** use a six-hour update check with automatic retries. Open the toolbar popup and choose **Check now** to bypass the cache. If GitHub's release API is unavailable, PESUClaw checks a verified release feed on GitHub, then jsDelivr. Manual updates require replacing the extracted files and reloading the extension.
+- **Store builds** rely on browser-managed updates. They do not include the GitHub update service.
 
 ## Installation
 
@@ -80,7 +79,7 @@ Download the newest release zip and replace your unzipped folder's contents, the
 
 ### Prerequisites
 
-- Google Chrome (or a Chromium-based browser) **or** Mozilla Firefox 91+
+- Google Chrome (or a Chromium-based browser) **or** Mozilla Firefox 140+
 - A valid PESU Academy student account
 - *Optional, for the Office merge helper:* Python 3, plus LibreOffice (or desktop Microsoft Office on Windows)
 
@@ -145,7 +144,7 @@ All file processing happens in your browser.
 
 | Problem | What to try |
 |---------|-------------|
-| Footer says "Update check unavailable" | Hover over it to see the error. It is usually a network block or a GitHub rate limit (common on shared campus networks); PESUClaw retries automatically after a while. Use **Latest releases** in the footer to check by hand. |
+| Update check unavailable | Select **Check now** in the toolbar popup or use **Latest releases** in the panel. Automatic checks retry with backoff. |
 | A unit shows "Something went wrong" | PESU hadn't finished loading it. Wait a moment and click **Try again** (or the rescan button in the panel header). |
 | "All units" skips a unit | PESU may not have loaded it in time. Open that unit manually and rescan, or run it again. |
 | A file lands in the ZIP with the wrong extension | Open the browser console and look for a `[PESUClaw] Treating as ZIP` warning, then open an issue with the file type. |
@@ -161,6 +160,10 @@ All file processing happens in your browser.
 | QB | 6 | Question bank files |
 | QA | 7 | Question & answer documents |
 | MCQs | 8 | Current unit's questions and answer key in one PDF |
+
+## Build and test
+
+Use Node.js 22 or 24. Run `node scripts/build.mjs --zip` and `node scripts/check.mjs`. Store packages are named `PESUClaw-edge.zip` and `PESUClaw-firefox-store.zip`. Open [demo/index.html](demo/index.html) locally for an offline sample course. See [review instructions](docs/REVIEW.md).
 
 ## Project structure
 
@@ -182,8 +185,7 @@ PESUClaw/
 │   ├── chrome/
 │   │   └── manifest.json        # Chrome Manifest V3
 │   └── firefox/
-│       ├── manifest.json        # Firefox Manifest V2
-│       └── loader.js            # MAIN-world script injector
+│       └── manifest.json        # Firefox Manifest V3
 ├── build.ps1                    # Build script (Windows)
 ├── build.sh                     # Build script (Linux/macOS)
 ├── build/                       # Assembled extensions (gitignored)
@@ -201,7 +203,7 @@ PESUClaw/
 ## Tech stack
 
 - **Chrome**: Manifest V3 — content scripts injected with `"world": "MAIN"`
-- **Firefox**: Manifest V2 — content script injects page-level `<script>` tags via `loader.js`
+- **Firefox**: Manifest V3 with MAIN-world scripts
 - **pdf-lib** v1.17.1 — client-side PDF merging and bookmarks
 - **JSZip** v3.10.1 — client-side ZIP creation
 - **jQuery** — from PESU Academy's page (not bundled)
@@ -209,14 +211,7 @@ PESUClaw/
 
 ## Privacy
 
-PESUClaw runs entirely in your browser. It does not:
-
-- Collect or transmit any personal data
-- Send analytics or telemetry
-- Upload your files or course content anywhere
-- Store data beyond the current page session, apart from a small cached copy of the latest-release check
-
-The extension reads PESU Academy using your existing session cookies. The only other network requests it makes are the optional update check, which asks GitHub's public API (and, if that fails, jsDelivr's public tag list) for the latest release version. No personal data or course content is included in those requests.
+See the [privacy policy](PRIVACY.md) for course data, network requests, local storage and how each build handles updates.
 
 ## License
 

@@ -1,33 +1,47 @@
 {
   "manifest_version": 3,
   "name": "PESUClaw",
-  "version": "1.5.0",
-  "description": "Download slides, notes, assignments, QA, and QB from PESU Academy — merge PDFs, zip files, one click.",
+  "version": "1.6.0",
+  "description": "Download PESU Academy course files, merge PDFs and export unit MCQs with answer keys.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "permissions": [
-    "https://www.pesuacademy.com/*",
-    "https://files.pesuacademy.com/*",
-    "https://api.github.com/*"
+    "declarativeNetRequestWithHostAccess"
   ],
+  "host_permissions": [
+    "https://www.pesuacademy.com/*",
+    "https://files.pesuacademy.com/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "cors_rules",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
   "content_scripts": [
     {
       "matches": [
         "https://www.pesuacademy.com/Academy/*"
       ],
       "js": [
-        "loader.js"
+        "lib/pdf-lib.min.js",
+        "lib/jszip.min.js",
+        "content.js"
       ],
       "css": [
         "panel.css"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "world": "MAIN"
     }
   ],
-  "browser_action": {
+  "action": {
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -35,16 +49,12 @@
     },
     "default_popup": "popup.html"
   },
-  "web_accessible_resources": [
-    "lib/*",
-    "content.js"
-  ],
+  "homepage_url": "https://github.com/AAK1767/PESUClaw",
   "browser_specific_settings": {
     "gecko": {
       "id": "pesuclaw@pesuacademy",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "personal_data_collected": false,
         "required": [
           "none"
         ]

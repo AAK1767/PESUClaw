@@ -21,16 +21,9 @@ manifest.json (MV3)
 
 Chrome's MV3 supports `"world": "MAIN"`, so libraries and content.js are injected directly into the page context.
 
-### Firefox (Manifest V2)
+### Firefox (Manifest V3)
 
-```
-manifest.json (MV2)
-  └─ content_scripts
-       ├─ loader.js            (runs in isolated sandbox)
-       └─ panel.css            (styles)
-```
-
-Firefox content scripts run in an isolated sandbox. `loader.js` bridges this gap by injecting `<script>` tags for `pdf-lib.min.js`, `jszip.min.js`, and `content.js` into the page's MAIN world sequentially.
+Firefox uses the same MAIN-world scripts and scoped file response rule as Chromium. Store builds rely on browser updates. Manual builds add an isolated panel notifier and a background update checker.
 
 ### Execution flow (both browsers)
 
@@ -55,8 +48,8 @@ Page load → scripts injected at document_idle
 | `src/lib/pdf-lib.min.js` | pdf-lib v1.17.1 — client-side PDF creation and merging. |
 | `src/lib/jszip.min.js` | JSZip v3.10.1 — client-side ZIP file generation. |
 | `platforms/chrome/manifest.json` | Chrome extension manifest (MV3). |
-| `platforms/firefox/manifest.json` | Firefox extension manifest (MV2) with gecko settings. |
-| `platforms/firefox/loader.js` | Injects scripts into page MAIN world via `<script>` tags. |
+| `platforms/firefox/manifest.json` | Firefox extension manifest (MV3) with gecko settings. |
+| `scripts/build.mjs` | Creates manual and store packages using Node 22 or 24. |
 
 ---
 

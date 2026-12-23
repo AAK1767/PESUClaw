@@ -1,72 +1,78 @@
 name: Build & Release
-
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Version tag (e.g. v1.1.0)'
+        description: Existing version tag
         required: true
-
 permissions:
   contents: write
-
+concurrency: pesuclaw-release
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build extensions
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and check all packages
         run: |
-          chmod +x build.sh
-          ./build.sh
-
-      - name: Get version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Package Chrome extension
-        run: |
-          cd build/chrome
-          zip -r "../../PESUClaw-Chrome-${{ steps.version.outputs.tag }}.zip" .
-
-      - name: Package Firefox extension
-        run: |
-          cd build/firefox
-          zip -r "../../PESUClaw-Firefox-${{ steps.version.outputs.tag }}.zip" .
-
-      - name: Create Release
+          test "$TAG" = "v$(node -p "require('./platforms/chrome/manifest.json').version")"
+          node scripts/build.mjs --zip
+          node scripts/check.mjs
+          mv build/PESUClaw-chrome.zip "PESUClaw-Chrome-$TAG.zip"
+          mv build/PESUClaw-firefox.zip "PESUClaw-Firefox-$TAG.zip"
+          mv build/PESUClaw-review-source.zip "PESUClaw-Review-$TAG.zip"
+          sha256sum PESUClaw-*.zip > SHA256SUMS.txt
+      - name: Save store packages for submission
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-packages
+          path: |
+            build/PESUClaw-edge.zip
+            build/PESUClaw-firefox-store.zip
+      - name: Publish manual downloads
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: PESUClaw ${{ steps.version.outputs.tag }}
+          tag_name: ${{ env.TAG }}
+          name: PESUClaw ${{ env.TAG }}
+          fail_on_unmatched_files: true
           body: |
-            ## Installation
+            **Chromium browsers** — extract the Chrome ZIP. In your extensions manager enable Developer mode and load the unpacked folder. To update, replace the extracted files and reload the extension.
 
-            ### Chrome (recommended)
-            1. Download **PESUClaw-Chrome-${{ steps.version.outputs.tag }}.zip**
-            2. Unzip it to a folder
-            3. Open `chrome://extensions` → enable **Developer mode**
-            4. Click **Load unpacked** → select the unzipped folder
-            5. The extension stays installed until you remove it
+            **Firefox** — extract the Firefox ZIP and load manifest.json under about:debugging → This Firefox → Load Temporary Add-on. Temporary installations expire on restart.
 
-            ### Firefox
-            1. Download **PESUClaw-Firefox-${{ steps.version.outputs.tag }}.zip**
-            2. Unzip it to a folder
-            3. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**
-            4. Select `manifest.json` inside the unzipped folder
-
-            > ⚠️ Firefox temporary add-ons are removed when you close Firefox. You'll need to repeat steps 3–4 each time you restart the browser.
+            **Reviewers** — extract the Review ZIP and open demo/index.html for a sample course. See docs/REVIEW.md for build instructions. The demo is separate from the browser packages.
           files: |
-            PESUClaw-Chrome-${{ steps.version.outputs.tag }}.zip
-            PESUClaw-Firefox-${{ steps.version.outputs.tag }}.zip
+            PESUClaw-*.zip
+            SHA256SUMS.txt
           generate_release_notes: true
+      - name: Publish fallback metadata after verifying uploaded assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/latest.json"
+          test "$(jq -r .tag_name "$RUNNER_TEMP/latest.json")" = "$TAG" || exit 0
+          mkdir "$RUNNER_TEMP/feed"
+          jq '{tag_name,draft,prerelease,assets:[.assets[]|{name,state,size,browser_download_url}]}' "$RUNNER_TEMP/latest.json" > "$RUNNER_TEMP/feed/update.json"
+          for target in Chrome Firefox; do
+            jq -e --arg file "PESUClaw-$target-$TAG.zip" 'any(.assets[]; .name==$file and .state=="uploaded" and .size>0)' "$RUNNER_TEMP/feed/update.json"
+          done
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/updates; then
+            git fetch origin refs/heads/updates
+            parent=(-p FETCH_HEAD)
+          fi
+          blob=$(git hash-object -w "$RUNNER_TEMP/feed/update.json")
+          tree=$(printf '100644 blob %s\tupdate.json\n' "$blob" | git mktree)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Publish verified $TAG metadata")
+          git push origin "$commit:refs/heads/updates"
