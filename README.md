@@ -69,6 +69,8 @@ Firefox removes temporary add-ons when it closes. Repeat step 2 after restarting
 
 If your existing folder has no updater, download and extract the latest ZIP. Double-click the helper in that new folder, choose **Yes**, then select your original PESUClaw folder. For future updates, run the helper from the original folder.
 
+**Enable the Update button once on Windows** · Run **Enable Update Button.cmd** in the folder you selected with **Load unpacked**. When an update is available, choose **Install update** in the PESUClaw popup and allow the browser permission on first use. Confirm the update in the Windows dialog, then reload PESUClaw. If you move the installation folder, run setup again in the new location.
+
 **macOS and Linux**
 
 1. Open the [latest release](https://github.com/AAK1767/PESUClaw/releases/latest) and download the single Chrome or Brave ZIP.

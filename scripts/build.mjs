@@ -10,7 +10,7 @@ const files = ["content.js","popup.html","popup.js","panel.css","lib/jszip.min.j
   ...["16","32","48","64","128"].map(size=>"icons/icon"+size+".png")];
 const read = path => path.endsWith(".png") ? fs.readFileSync(path) :
   fs.readFileSync(path,"utf8").replace(/\r\n/g,"\n");
-const updaterFiles = ["Update PESUClaw.cmd", "Update-PESUClaw.ps1"];
+const updaterFiles = ["Update PESUClaw.cmd", "Update-PESUClaw.ps1", "Enable Update Button.cmd", "UpdateHost.cs"];
 const json = value => JSON.stringify(value,null,2) + "\n";
 async function zip(name, entries) {
   const archive = new JSZip();
@@ -42,6 +42,7 @@ for (const browser of ["chrome","firefox"]) {
       entries["updates.js"] = read("src/updates.js");
       entries["update-panel.js"] = read("src/update-panel.js");
       if (browser === "chrome") {
+        config.optional_permissions = ["nativeMessaging"];
         for (const file of updaterFiles) {
           entries[file] = read("scripts/"+file).replace(/\n/g,"\r\n");
         }

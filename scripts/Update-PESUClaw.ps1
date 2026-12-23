@@ -1,4 +1,4 @@
-param([string]$InstallFolder)
+param([string]$InstallFolder, [switch]$FromBrowser, [switch]$EnableBrowserUpdate)
 
 $ErrorActionPreference = 'Stop'
 $repo = 'AAK1767/PESUClaw'
@@ -166,6 +166,76 @@ function Select-PesuClawFolder {
     }
 }
 
+function Get-UnpackedExtensionId($Folder) {
+    # Chromium hashes the Windows path as UTF-16LE with an uppercase drive letter.
+    $path = [IO.Path]::GetFullPath($Folder).TrimEnd('\')
+    if ($path -notmatch '^[a-zA-Z]:\\') { throw 'Select an installation folder on a local Windows drive.' }
+    $path = $path.Substring(0, 1).ToUpperInvariant() + $path.Substring(1)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash([Text.Encoding]::Unicode.GetBytes($path))
+    } finally {
+        $sha.Dispose()
+    }
+    $alphabet = 'abcdefghijklmnop'
+    $id = foreach ($byte in $hash[0..15]) {
+        $alphabet[$byte -shr 4]
+        $alphabet[$byte -band 15]
+    }
+    return -join $id
+}
+
+function Enable-PesuClawBrowserUpdate {
+    Add-Type -AssemblyName System.Windows.Forms
+    $folder = (Resolve-Path -LiteralPath $PSScriptRoot).ProviderPath
+    Assert-RegularPath $folder
+    $manifest = Get-PesuClawManifest $folder
+    if ($manifest.optional_permissions -notcontains 'nativeMessaging' -or
+        $folder -match '\\Extensions\\[a-p]{32}(\\|$)') {
+        throw 'Run this setup from the folder you loaded with Load unpacked in Chrome or Brave.'
+    }
+
+    $choice = [Windows.Forms.MessageBox]::Show(
+        "Enable the Update button for the unpacked PESUClaw copy in this folder?`r`n`r`n$folder",
+        'PESUClaw Update Setup', 'OKCancel', 'Question')
+    if ($choice -ne 'OK') { return }
+
+    $id = Get-UnpackedExtensionId $folder
+    $name = "com.pesuclaw.updater.$id"
+    $origin = "chrome-extension://$id/"
+    $local = [Environment]::GetFolderPath('LocalApplicationData')
+    if (!$local) { throw 'Windows could not locate Local AppData.' }
+    $hostFolder = Join-Path $local "PESUClaw\Updater\$id\$([guid]::NewGuid())"
+    Assert-RegularPath $hostFolder
+    [void][IO.Directory]::CreateDirectory($hostFolder)
+    $exe = Join-Path $hostFolder 'UpdateHost.exe'
+    $hostManifest = Join-Path $hostFolder 'host.json'
+    Add-Type -Path (Join-Path $folder 'UpdateHost.cs') -ReferencedAssemblies 'System.Web.Extensions.dll' `
+        -OutputAssembly $exe -OutputType ConsoleApplication
+    $encoding = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $hostFolder 'config.json'),
+        (@{ folder = $folder; origin = $origin } | ConvertTo-Json), $encoding)
+    [IO.File]::WriteAllText($hostManifest, (@{
+        name = $name
+        description = 'Launches the PESUClaw updater for this unpacked extension'
+        path = $exe
+        type = 'stdio'
+        allowed_origins = @($origin)
+    } | ConvertTo-Json), $encoding)
+
+    foreach ($browser in 'Google\Chrome','BraveSoftware\Brave-Browser') {
+        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Software\$browser\NativeMessagingHosts\$name")
+        try {
+            $key.SetValue('', $hostManifest)
+        } finally {
+            $key.Dispose()
+        }
+    }
+    [void][Windows.Forms.MessageBox]::Show(
+        'Update button enabled. Open the PESUClaw toolbar popup when an update is available and choose Install update.',
+        'PESUClaw Update Setup')
+}
+
 function Start-PesuClawUpdate {
     Add-Type -AssemblyName System.Windows.Forms
     Write-Host 'Checking the latest PESUClaw release...'
@@ -213,9 +283,14 @@ function Start-PesuClawUpdate {
 
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        Start-PesuClawUpdate
+        if ($EnableBrowserUpdate) { Enable-PesuClawBrowserUpdate }
+        else { Start-PesuClawUpdate }
     } catch {
         Write-Host $_.Exception.Message -ForegroundColor Red
+        if ($FromBrowser) {
+            Add-Type -AssemblyName System.Windows.Forms
+            [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'PESUClaw Update')
+        }
         exit 1
     }
 }

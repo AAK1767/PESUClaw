@@ -14,10 +14,22 @@ function updatePanel() {
     footer.dataset.kind = info && !info.available && !info.failures ? "ok" : "warn";
     if (notice && info?.available) {
       const link = document.createElement("a");
+      const canLaunchUpdater = api.runtime.getManifest().optional_permissions?.includes("nativeMessaging") &&
+        (navigator.userAgentData?.platform === "Windows" || navigator.platform.startsWith("Win"));
       link.href = info.url;
-      link.textContent = "Download v" + info.version;
+      link.textContent = (canLaunchUpdater ? "Update to v" : "Download v") + info.version;
       link.rel = "noreferrer";
-      notice.replaceChildren(link, " and reload after replacing the extension files.");
+      if (canLaunchUpdater) {
+        link.addEventListener("click", async event => {
+          if (!event.isTrusted) return;
+          event.preventDefault();
+          try {
+            if (await api.runtime.sendMessage({type: "open-update"})) return;
+          } catch { /* Fall back to the ZIP. */ }
+          location.assign(info.url);
+        });
+      }
+      notice.replaceChildren(link, canLaunchUpdater ? "" : " and reload after replacing the extension files.");
       notice.style.display = "block";
     }
   }

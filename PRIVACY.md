@@ -20,6 +20,8 @@ For manual GitHub installations only, the browser periodically requests public r
 
 The optional Windows updater checks the same public release metadata and downloads the Chrome and Brave ZIP from GitHub. It uses your chosen installation path locally to replace the extension files. It sends no course or browser data.
 
+**Enable Update Button.cmd** registers an optional local helper for the current Windows user. The helper stores the installation path and unpacked extension ID on the device. The browser asks for native messaging permission on first use. The helper opens the updater for that folder and cannot run a command supplied by the browser.
+
 ## Contact
 
 For questions or corrections, use [PESUClaw Issues](https://github.com/AAK1767/PESUClaw/issues). Do not post credentials or personal course data in a public issue. Changes to this policy will be published here.

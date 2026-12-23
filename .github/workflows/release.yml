@@ -59,6 +59,8 @@ jobs:
 
             On Windows, double-click **Update PESUClaw.cmd** inside the folder and confirm the update. Then click **Reload** on the PESUClaw extension card. If you’re upgrading an older install, run the helper from the newly extracted ZIP and choose the folder you originally loaded.
 
+            To start future Windows updates from the browser, run **Enable Update Button.cmd** once in the folder you loaded. Then choose **Install update** in the PESUClaw popup when an update is available.
+
             On macOS or Linux, copy the newly extracted files into the same folder, choose **Replace**, then click **Reload** on the PESUClaw extension card.
 
             **Firefox** · Extract the Firefox ZIP and load `manifest.json` under `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Temporary installations expire on restart.

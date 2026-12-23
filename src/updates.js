@@ -73,6 +73,11 @@ function check(force = false) {
   return pending;
 }
 api.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type === "open-update" && sender.tab &&
+      manifest.optional_permissions?.includes("nativeMessaging")) {
+    api.tabs.create({url: api.runtime.getURL("popup.html")}).then(() => reply(true), () => reply(false));
+    return true;
+  }
   if (message?.type !== "check-release") return;
   check(message.force === true).then(reply, () => reply({failures:1}));
   return true;
