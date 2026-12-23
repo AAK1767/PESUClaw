@@ -34,7 +34,7 @@ An authorized PESU Academy account is required. Content availability depends on 
 
 ## Reviewer notes
 
-PESU Academy requires a university-issued account. We do not have an authorized demo account to share. Please download https://github.com/AAK1767/PESUClaw/releases/download/v1.6.0/PESUClaw-Review-v1.6.0.zip and open demo/index.html after extraction. It runs the submitted content script on simulated course data. Select PESUClaw, download the three sample slides, then choose MCQs to save two questions with an answer key. The demonstration does not test production authentication. See docs/REVIEW.md in the ZIP for reproducible build instructions.
+PESU Academy requires a university-issued account. We do not have an authorized demo account to share. Please download https://github.com/AAK1767/PESUClaw/releases/download/v1.6.1/PESUClaw-Review-v1.6.1.zip and open demo/index.html after extraction. It runs the submitted content script on simulated course data. Select PESUClaw, download the three sample slides, then choose MCQs to save two questions with an answer key. The demonstration does not test production authentication. See docs/REVIEW.md in the ZIP for reproducible build instructions.
 
 ## Future updates
 

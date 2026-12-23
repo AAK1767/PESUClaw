@@ -5,6 +5,13 @@ All notable changes to PESUClaw will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.1] - 2026-12-23
+
+### Changed
+
+- Use the new cyan claw icon in browser toolbars, the popup, course panel and project README.
+- Add 32px and 64px icons for high-density displays and a 300px store logo.
+
 ## [1.6.0] - 2026-12-23
 
 ### Added

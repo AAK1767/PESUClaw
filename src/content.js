@@ -53,7 +53,7 @@
       if (!$("#courselistunit").length) return;
       console.log("[PESUClaw] Injecting UI");
 
-      var PESUCLAW_VERSION = "1.6.0";
+      var PESUCLAW_VERSION = "1.6.1";
       var repoUrl = "https://github.com/AAK1767/PESUClaw";
       var releasePageUrl = repoUrl + "/releases/latest";
       // ─── State (per injection) ───
@@ -93,7 +93,6 @@
         );
       }
       var ICONS = {
-        logo: svg('<path d="M12 3v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V17"/>'),
         download: svg('<path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/>'),
         refresh: svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>'),
         close: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
@@ -174,7 +173,7 @@
       const header = $('<div class="pesu-hdr"></div>')
         .append(
           $('<div class="pesu-brand"></div>')
-            .append($('<span class="pesu-logo"></span>').html(ICONS.logo))
+            .append($('<span class="pesu-logo" aria-hidden="true"></span>'))
             .append(
               $('<div class="pesu-brand-text"></div>')
                 .append($('<div class="pesu-brand-name">PESUClaw</div>'))

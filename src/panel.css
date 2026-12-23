@@ -136,17 +136,7 @@
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  color: var(--pc-accent-ink);
-  background: linear-gradient(135deg, #0ea5e9, #67e8f9);
-  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
-}
-
-#pesu-dl-helper .pesu-logo svg {
-  width: 19px;
-  height: 19px;
+  background: url("icons/icon64.png") center / contain no-repeat;
 }
 
 #pesu-dl-helper .pesu-brand-text {

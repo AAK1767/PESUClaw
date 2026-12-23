@@ -1,6 +1,6 @@
-# PESUClaw
+# <img src="src/icons/icon128.png" width="48" align="absmiddle" alt=""> PESUClaw
 
-A browser extension for **Chrome** and **Firefox** that adds bulk downloading of course materials from [PESU Academy](https://www.pesuacademy.com/Academy/). Download slides, notes, assignments, question banks, and question answers — merge PDFs, zip everything else, or grab a whole course in one go — right from the course page.
+A browser extension for **Chrome**, **Edge** and **Firefox** that adds bulk downloading of course materials from [PESU Academy](https://www.pesuacademy.com/Academy/). Download slides, notes, assignments, question banks, and question answers — merge PDFs, zip everything else, or grab a whole course in one go — right from the course page.
 
 ## Features
 
@@ -179,8 +179,11 @@ PESUClaw/
 │   │   └── jszip.min.js         # ZIP creation library (v3.10.1)
 │   └── icons/
 │       ├── icon16.png
+│       ├── icon32.png
 │       ├── icon48.png
-│       └── icon128.png
+│       ├── icon64.png
+│       ├── icon128.png
+│       └── icon300.png
 ├── platforms/
 │   ├── chrome/
 │   │   └── manifest.json        # Chrome Manifest V3

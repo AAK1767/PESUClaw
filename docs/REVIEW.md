@@ -4,7 +4,7 @@ PESUClaw is an independent course-material downloader for PESU Academy users. It
 
 ## Reproduce the submitted package
 
-Extract the source ZIP. With Node.js 22 or 24, run `node scripts/build.mjs --zip` from its root. No installation, network, transpilation or minification is required. Compare the extracted files in build/firefox-store or build/edge with the submitted ZIP. The other two build directories are for manual GitHub installations only.
+Use Windows, Linux or macOS. Install Node.js 22 or 24 from https://nodejs.org/en/download and ensure node is on PATH. Extract the source ZIP. With Node.js 22 or 24, run `node scripts/build.mjs --zip` from its root. No installation, network, transpilation or minification is required. Compare the extracted files in build/firefox-store or build/edge with the submitted ZIP. The build embeds the packaged 64px icon in panel.css. The other two build directories are for manual GitHub installations only.
 
 The bundled third-party distributions are pdf-lib 1.17.1 and JSZip 3.10.1. To verify them, run `npm install --prefix tmp/check --ignore-scripts --no-save pdf-lib@1.17.1 jszip@3.10.1` and compare each package's dist/*.min.js with the corresponding file under src/lib after normalizing CRLF to LF. The packaged JSZip includes a legacy setImmediate fallback. PESUClaw supplies no strings to it for execution.
 

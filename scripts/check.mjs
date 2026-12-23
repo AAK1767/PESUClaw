@@ -7,6 +7,14 @@ for(const target of ["edge","firefox-store","chrome","firefox"]) {
   const archive = await JSZip.loadAsync(fs.readFileSync("build/PESUClaw-"+target+".zip"),{checkCRC32:true});
   const manifest = JSON.parse(await archive.file("manifest.json").async("string"));
   const store = target === "edge" || target === "firefox-store";
+  for (const size of [16,32,48,64,128]) {
+    const file = manifest.icons[size];
+    assert.equal(manifest.action.default_icon[size],file);
+    const png = await archive.file(file).async("nodebuffer");
+    assert.equal(png.readUInt32BE(16),size);
+    assert.equal(png.readUInt32BE(20),size);
+  }
+  assert((await archive.file("panel.css").async("string")).includes("data:image/png;base64,"));
   assert.equal(manifest.manifest_version,3);
   assert.equal(!!manifest.background,!store);
   assert.equal(!!archive.file("updates.js"),!store);

@@ -7,7 +7,7 @@ const args = process.argv.slice(2);
 const target = args.find(a => a !== "--zip") || "all";
 if (!["all", "chrome", "firefox"].includes(target)) throw Error("Expected chrome, firefox or all");
 const files = ["content.js","popup.html","popup.js","panel.css","lib/jszip.min.js","lib/pdf-lib.min.js",
-  "icons/icon16.png","icons/icon48.png","icons/icon128.png"];
+  ...["16","32","48","64","128"].map(size=>"icons/icon"+size+".png")];
 const read = path => path.endsWith(".png") ? fs.readFileSync(path) :
   fs.readFileSync(path,"utf8").replace(/\r\n/g,"\n");
 const json = value => JSON.stringify(value,null,2) + "\n";
@@ -30,6 +30,9 @@ for (const browser of ["chrome","firefox"]) {
     const name = store ? (browser === "chrome" ? "edge" : "firefox-store") : browser;
     const folder = "build/"+name;
     const entries = Object.fromEntries(files.map(f=>[f,read("src/"+f)]));
+    // Injected CSS must not resolve the icon against the host page.
+    entries["panel.css"] = entries["panel.css"].replace("icons/icon64.png",
+      "data:image/png;base64," + entries["icons/icon64.png"].toString("base64"));
     entries["rules.json"] = read("platforms/chrome/rules.json");
     if (!store) {
       config.permissions.push("storage","alarms");
@@ -48,4 +51,8 @@ for (const browser of ["chrome","firefox"]) {
     console.log("Built",name,manifest.version);
   }
 }
-if(args.includes("--zip")) await zip("PESUClaw-review-source",Object.fromEntries(source.map(f=>[f,read(f)])));
+if(args.includes("--zip")) {
+  const review = Object.fromEntries(source.map(f=>[f,read(f)]));
+  review["README.md"] = review["docs/REVIEW.md"];
+  await zip("PESUClaw-review-source",review);
+}
