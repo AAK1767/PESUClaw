@@ -2,7 +2,9 @@
 
 A browser extension for **Chrome**, **Brave**, **Edge** and **Firefox** that adds bulk downloading of course materials from [PESU Academy](https://www.pesuacademy.com/Academy/). Download slides, notes, assignments, question banks, and question answers — merge PDFs, zip everything else, or grab a whole course in one go — right from the course page.
 
-**[Install on Edge](https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf)** · **[Download for Chrome or Brave](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip)** · [Manual install steps](#chrome-and-brave)
+<a href="https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf"><img src="docs/assets/get-it-from-microsoft-edge.png" height="40" alt="Get it from Microsoft Edge"></a>
+
+**[Download for Chrome or Brave](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip)** · [Manual install steps](#chrome-and-brave)
 
 ## Features
 

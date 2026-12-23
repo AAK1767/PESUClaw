@@ -48,7 +48,9 @@ jobs:
           body: |
             ## Install PESUClaw
 
-            **Edge** · [Install from Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf). Click **Get** and Edge will handle updates.
+            <a href="https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf"><img src="https://raw.githubusercontent.com/AAK1767/PESUClaw/master/docs/assets/get-it-from-microsoft-edge.png" height="40" alt="Get it from Microsoft Edge"></a>
+
+            Click **Get** in Edge to install with automatic updates.
 
             **Chrome or Brave**
 
