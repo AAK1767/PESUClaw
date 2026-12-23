@@ -28,7 +28,6 @@ jobs:
           node scripts/build.mjs --zip
           node scripts/check.mjs
           mv build/PESUClaw-chrome.zip "PESUClaw-Chrome-$TAG.zip"
-          cp "PESUClaw-Chrome-$TAG.zip" PESUClaw-Chrome.zip
           mv build/PESUClaw-firefox.zip "PESUClaw-Firefox-$TAG.zip"
           mv build/PESUClaw-review-source.zip "PESUClaw-Review-$TAG.zip"
           sha256sum PESUClaw-*.zip > SHA256SUMS.txt
@@ -54,7 +53,7 @@ jobs:
 
             **Chrome or Brave**
 
-            1. [Download the ZIP](https://github.com/AAK1767/PESUClaw/releases/download/${{ env.TAG }}/PESUClaw-Chrome.zip) and extract it to a folder you’ll keep.
+            1. [Download the ZIP](https://github.com/AAK1767/PESUClaw/releases/download/${{ env.TAG }}/PESUClaw-Chrome-${{ env.TAG }}.zip) and extract it to a folder you’ll keep.
             2. Paste `chrome://extensions` or `brave://extensions` into the address bar and enable **Developer mode**.
             3. Click **Load unpacked**, select the folder containing `manifest.json`, then refresh PESU Academy.
 

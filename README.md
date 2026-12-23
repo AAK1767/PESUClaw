@@ -4,7 +4,7 @@ A browser extension for **Chrome**, **Brave**, **Edge** and **Firefox** that add
 
 <a href="https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf"><img src="docs/assets/get-it-from-microsoft-edge.png" height="40" alt="Get it from Microsoft Edge"></a>
 
-**[Download for Chrome or Brave](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip)** · [Manual install steps](#chrome-and-brave)
+**[Download for Chrome or Brave](https://github.com/AAK1767/PESUClaw/releases/latest)** · [Manual install steps](#chrome-and-brave)
 
 ## Features
 
@@ -50,7 +50,7 @@ Open [PESUClaw in Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/ad
 
 ### Chrome and Brave
 
-1. [Download the ZIP for Chrome and Brave](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip). Extract it to a folder you’ll keep, such as `Documents/PESUClaw`. On Windows, right-click the ZIP and choose **Extract All**.
+1. Open the [latest release](https://github.com/AAK1767/PESUClaw/releases/latest) and click **Download the ZIP** under **Chrome or Brave**. Extract it to a folder you’ll keep, such as `Documents/PESUClaw`. On Windows, right-click the ZIP and choose **Extract All**.
 2. Paste `chrome://extensions` (Chrome) or `brave://extensions` (Brave) into the address bar. Turn on **Developer mode**.
 3. Click **Load unpacked** and select the folder containing `manifest.json`. If you see **Manifest file is missing**, open the extracted folder and select the inner folder that contains `manifest.json`.
 
@@ -65,7 +65,7 @@ Firefox removes temporary add-ons when it closes. Repeat step 2 after restarting
 
 ### Updating a manual Chrome or Brave install
 
-1. [Download the latest ZIP](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip).
+1. Open the [latest release](https://github.com/AAK1767/PESUClaw/releases/latest) and download the single Chrome or Brave ZIP.
 2. Copy the extracted files into your existing PESUClaw folder and choose **Replace** when prompted. Keep `manifest.json` at the same location.
 3. Open `chrome://extensions` or `brave://extensions`, click the **Reload** icon on the PESUClaw card, then refresh PESU Academy.
 
