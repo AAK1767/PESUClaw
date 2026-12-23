@@ -17,7 +17,7 @@ Spend less time opening individual course topics. Sign in to PESU Academy, open 
 - Create a practice PDF from available MCQs in one unit, with the answer key at the end.
 - Retry failed scans and downloads without starting the whole selection again.
 
-An authorized PESU Academy account is required. Content availability depends on the course. PESUClaw processes your files locally and does not submit quiz answers. This is an independent project with no university affiliation. Screenshots show fictional sample materials.
+An authorized PESU Academy account is required. Content availability depends on the course. PESUClaw processes your files locally and does not submit quiz answers. This is an independent project with no university affiliation. Screenshots show PESU Academy with personal details hidden.
 
 **Homepage** https://github.com/AAK1767/PESUClaw
 
