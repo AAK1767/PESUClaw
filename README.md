@@ -1,6 +1,8 @@
 # <img src="src/icons/icon128.png" width="48" align="absmiddle" alt=""> PESUClaw
 
-A browser extension for **Chrome**, **Edge** and **Firefox** that adds bulk downloading of course materials from [PESU Academy](https://www.pesuacademy.com/Academy/). Download slides, notes, assignments, question banks, and question answers — merge PDFs, zip everything else, or grab a whole course in one go — right from the course page.
+A browser extension for **Chrome**, **Brave**, **Edge** and **Firefox** that adds bulk downloading of course materials from [PESU Academy](https://www.pesuacademy.com/Academy/). Download slides, notes, assignments, question banks, and question answers — merge PDFs, zip everything else, or grab a whole course in one go — right from the course page.
+
+**[Install on Edge](https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf)** · **[Download for Chrome or Brave](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip)** · [Manual install steps](#chrome-and-brave)
 
 ## Features
 
@@ -40,25 +42,30 @@ A browser extension for **Chrome**, **Edge** and **Firefox** that adds bulk down
 
 ## Installation
 
-1. Go to the [Releases page](https://github.com/AAK1767/PESUClaw/releases/latest)
-2. Download the zip for your browser:
-   - **Chrome** → `PESUClaw-Chrome-vX.X.X.zip`
-   - **Firefox** → `PESUClaw-Firefox-vX.X.X.zip`
-3. Unzip it to a folder
+### Edge
 
-### Chrome (recommended)
-4. Open `chrome://extensions` → enable **Developer mode**
-5. Click **Load unpacked** → select the unzipped folder
-6. The extension stays installed until you remove it
+Open [PESUClaw in Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf) and click **Get**. Edge handles updates automatically.
+
+### Chrome and Brave
+
+1. [Download the ZIP for Chrome and Brave](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip). Extract it to a folder you’ll keep, such as `Documents/PESUClaw`. On Windows, right-click the ZIP and choose **Extract All**.
+2. Paste `chrome://extensions` (Chrome) or `brave://extensions` (Brave) into the address bar. Turn on **Developer mode**.
+3. Click **Load unpacked** and select the folder containing `manifest.json`. If you see **Manifest file is missing**, open the extracted folder and select the inner folder that contains `manifest.json`.
+
+Reload any open PESU Academy tab and open a course. The **PESUClaw** tab appears alongside the unit tabs.
 
 ### Firefox
-4. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**
-5. Select `manifest.json` inside the unzipped folder
 
-> ⚠️ Firefox temporary add-ons are removed when you close Firefox. You'll need to repeat steps 4–5 each time you restart the browser.
+1. Download the `PESUClaw-Firefox-vX.X.X.zip` asset from the [latest release](https://github.com/AAK1767/PESUClaw/releases/latest) and extract it.
+2. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**, then select the extracted `manifest.json`.
 
-### Updating
-Download the newest release zip and replace your unzipped folder's contents, then click the reload icon for PESUClaw on `chrome://extensions`. The panel footer and toolbar popup tell you when a newer version exists.
+Firefox removes temporary add-ons when it closes. Repeat step 2 after restarting.
+
+### Updating a manual Chrome or Brave install
+
+1. [Download the latest ZIP](https://github.com/AAK1767/PESUClaw/releases/latest/download/PESUClaw-Chrome.zip).
+2. Copy the extracted files into your existing PESUClaw folder and choose **Replace** when prompted. Keep `manifest.json` at the same location.
+3. Open `chrome://extensions` or `brave://extensions`, click the **Reload** icon on the PESUClaw card, then refresh PESU Academy.
 
 ### From source (developer mode)
 
