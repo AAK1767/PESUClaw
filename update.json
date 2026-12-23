@@ -1,31 +1,35 @@
 {
-  "tag_name": "v1.6.1",
+  "tag_name": "v1.6.2",
   "draft": false,
   "prerelease": false,
   "assets": [
     {
-      "name": "PESUClaw-Chrome-v1.6.1.zip",
+      "name": "PESUClaw-Chrome-v1.6.2.zip",
       "state": "uploaded",
-      "size": 307815,
-      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.1/PESUClaw-Chrome-v1.6.1.zip"
+      "size": 311486,
+      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.2/PESUClaw-Chrome-v1.6.2.zip",
+      "digest": "sha256:a592372cac4efcb8d98f4dca06fee09e11f8ff69a7d1cee2ff51f6e82773896d"
     },
     {
-      "name": "PESUClaw-Firefox-v1.6.1.zip",
+      "name": "PESUClaw-Firefox-v1.6.2.zip",
       "state": "uploaded",
       "size": 307913,
-      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.1/PESUClaw-Firefox-v1.6.1.zip"
+      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.2/PESUClaw-Firefox-v1.6.2.zip",
+      "digest": "sha256:4c45d13a29064f0ad957777cb0fc56b379aac264ed55bd36bde4f8f56c38c92c"
     },
     {
-      "name": "PESUClaw-Review-v1.6.1.zip",
+      "name": "PESUClaw-Review-v1.6.2.zip",
       "state": "uploaded",
-      "size": 342626,
-      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.1/PESUClaw-Review-v1.6.1.zip"
+      "size": 346467,
+      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.2/PESUClaw-Review-v1.6.2.zip",
+      "digest": "sha256:ee78dd9576b8996ab96d5d1637f9a1b2a7768939216fb39b88c80b21a8314122"
     },
     {
       "name": "SHA256SUMS.txt",
       "state": "uploaded",
       "size": 280,
-      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.1/SHA256SUMS.txt"
+      "browser_download_url": "https://github.com/AAK1767/PESUClaw/releases/download/v1.6.2/SHA256SUMS.txt",
+      "digest": "sha256:1b58f96fb2ba8d28761476e947ebede466d356c639569dd1c3af8436cf3ecd24"
     }
   ]
 }
