@@ -38,9 +38,10 @@ PESU Academy requires a university-issued account. We do not have an authorized 
 
 ## Future updates
 
-For existing published listings, run the GitHub Actions workflow **Submit a store update** against a released version tag and choose a store. The workflow submits for review and does not guarantee approval.
+After a new version tag publishes a GitHub release, **Build & Release** can submit that same version to each enabled store for review. Store installations receive the update after the store publishes it.
 
-- In the GitHub environment `edge`, set variable `EDGE_PRODUCT_ID` and secrets `EDGE_CLIENT_ID` and `EDGE_API_KEY` from the Partner Center Edge Add-ons API settings.
-- In the GitHub environment `firefox`, set secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` from the Mozilla Add-ons API credentials page.
+1. In the [Edge GitHub environment](https://github.com/AAK1767/PESUClaw/settings/environments), set `EDGE_PRODUCT_ID` to the Partner Center Product ID and add the `EDGE_CLIENT_ID` and `EDGE_API_KEY` secrets from the [Edge Publish API settings](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/using-addons-api).
+2. In the `firefox` GitHub environment, add `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` from the [Mozilla API credentials page](https://addons.mozilla.org/en-US/developers/addon/api/key/).
+3. In [Actions repository variables](https://github.com/AAK1767/PESUClaw/settings/variables/actions), set `AUTO_SUBMIT_EDGE` or `AUTO_SUBMIT_FIREFOX` to `true` after configuring the corresponding credentials.
 
-Keep credentials in GitHub environment secrets. Do not commit them or paste them into issues.
+To submit an existing version or retry a store separately, run **Submit a store update** against the released tag and choose the store. Check for an existing pending submission before retrying. Rebuilding a GitHub release via **Run workflow** leaves store submission to this manual workflow.

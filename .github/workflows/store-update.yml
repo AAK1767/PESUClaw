@@ -1,5 +1,19 @@
 name: Submit a store update
 on:
+  workflow_call:
+    inputs:
+      store:
+        required: true
+        type: string
+    secrets:
+      EDGE_CLIENT_ID:
+        required: false
+      EDGE_API_KEY:
+        required: false
+      AMO_JWT_ISSUER:
+        required: false
+      AMO_JWT_SECRET:
+        required: false
   workflow_dispatch:
     inputs:
       store:
@@ -11,9 +25,12 @@ permissions:
   contents: read
 jobs:
   submit:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && (inputs.store == 'edge' || inputs.store == 'firefox')
     runs-on: ubuntu-latest
     environment: ${{ inputs.store }}
+    concurrency:
+      group: store-submission-${{ inputs.store }}
+      cancel-in-progress: false
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -21,15 +38,23 @@ jobs:
         with:
           node-version: 22
       - name: Verify released version
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          AUTOMATIC: ${{ github.event_name == 'push' }}
         run: |
           test "$GITHUB_REF_NAME" = "v$(node -p "require('./platforms/chrome/manifest.json').version")"
-          gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '[.isDraft,.isPrerelease]' | jq -e 'all(. == false)'
+          gh release view "$GITHUB_REF_NAME" --json tagName,isDraft,isPrerelease |
+            jq -e --arg version "$GITHUB_REF_NAME" '.tagName == $version and .isDraft == false and .isPrerelease == false'
+          if [ "$AUTOMATIC" = true ] && [ "$(gh release view --json tagName --jq .tagName)" != "$GITHUB_REF_NAME" ]; then
+            echo "::notice::A newer release is already available. Skipping store submission for $GITHUB_REF_NAME."
+            exit 0
+          fi
           node scripts/build.mjs --zip
           node scripts/check.mjs
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Submit Firefox update for AMO review
-        if: inputs.store == 'firefox'
+        if: steps.version.outputs.ready == 'true' && inputs.store == 'firefox'
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -37,7 +62,7 @@ jobs:
           test -n "$WEB_EXT_API_KEY" && test -n "$WEB_EXT_API_SECRET"
           npx --yes web-ext@10.10.0 sign --channel listed --source-dir build/firefox-store --upload-source-code build/PESUClaw-review-source.zip
       - name: Submit Edge update for certification
-        if: inputs.store == 'edge'
+        if: steps.version.outputs.ready == 'true' && inputs.store == 'edge'
         env:
           EDGE_PRODUCT_ID: ${{ vars.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}

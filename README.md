@@ -3,6 +3,7 @@
 A browser extension for **Chrome**, **Brave**, **Edge** and **Firefox** that adds bulk downloading of course materials from [PESU Academy](https://www.pesuacademy.com/Academy/). Download slides, notes, assignments, question banks, and question answers — merge PDFs, zip everything else, or grab a whole course in one go — right from the course page.
 
 <a href="https://microsoftedge.microsoft.com/addons/detail/aihcebollfhdodhiociimafpomlndobf"><img src="docs/assets/get-it-from-microsoft-edge.png" height="40" alt="Get it from Microsoft Edge"></a>
+<a href="https://addons.mozilla.org/en-US/firefox/addon/pesuclaw/"><img src="docs/assets/get-the-firefox-addon.png" height="40" alt="Get the Firefox add-on"></a>
 
 **[Download for Chrome or Brave](https://github.com/AAK1767/PESUClaw/releases/latest)** · [Manual install steps](#chrome-and-brave)
 
@@ -58,10 +59,7 @@ Reload any open PESU Academy tab and open a course. The **PESUClaw** tab appears
 
 ### Firefox
 
-1. Download the `PESUClaw-Firefox-vX.X.X.zip` asset from the [latest release](https://github.com/AAK1767/PESUClaw/releases/latest) and extract it.
-2. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**, then select the extracted `manifest.json`.
-
-Firefox removes temporary add-ons when it closes. Repeat step 2 after restarting.
+Open [PESUClaw in Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/pesuclaw/) and click **Add to Firefox**. Firefox handles updates automatically.
 
 ### Updating a manual Chrome or Brave install
 
