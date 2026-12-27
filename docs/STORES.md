@@ -40,6 +40,8 @@ PESU Academy requires a university-issued account. We do not have an authorized 
 
 After a new version tag publishes a GitHub release, **Build & Release** can submit that same version to each enabled store for review. Store installations receive the update after the store publishes it.
 
+The Firefox job finishes once Mozilla receives the version and its source. Track review and publication in the Firefox Developer Hub.
+
 1. In the [Edge GitHub environment](https://github.com/AAK1767/PESUClaw/settings/environments), set `EDGE_PRODUCT_ID` to the Partner Center Product ID and add the `EDGE_CLIENT_ID` and `EDGE_API_KEY` secrets from the [Edge Publish API settings](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/using-addons-api).
 2. In the `firefox` GitHub environment, add `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` from the [Mozilla API credentials page](https://addons.mozilla.org/en-US/developers/addon/api/key/).
 3. In [Actions repository variables](https://github.com/AAK1767/PESUClaw/settings/variables/actions), set `AUTO_SUBMIT_EDGE` or `AUTO_SUBMIT_FIREFOX` to `true` after configuring the corresponding credentials.

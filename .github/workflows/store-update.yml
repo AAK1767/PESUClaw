@@ -60,7 +60,7 @@ jobs:
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           test -n "$WEB_EXT_API_KEY" && test -n "$WEB_EXT_API_SECRET"
-          npx --yes web-ext@10.10.0 sign --channel listed --source-dir build/firefox-store --upload-source-code build/PESUClaw-review-source.zip
+          npx --yes web-ext@10.10.0 sign --channel listed --source-dir build/firefox-store --upload-source-code build/PESUClaw-review-source.zip --approval-timeout 0
       - name: Submit Edge update for certification
         if: steps.version.outputs.ready == 'true' && inputs.store == 'edge'
         env:
